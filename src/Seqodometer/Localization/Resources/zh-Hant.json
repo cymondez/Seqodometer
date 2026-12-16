@@ -1,0 +1,21 @@
+{
+  "dispenser.name.required": "必須填寫發號機名稱。",
+  "dispenser.name.too_long": "發號機名稱長度（{0}）超過上限（{1}）。",
+  "dispenser.name.invalid_chars": "發號機名稱「{0}」不可包含空白或控制字元。",
+  "dispenser.display_name.too_long": "顯示名稱長度（{0}）超過上限（{1}）。",
+  "dispenser.segments.empty": "發號機至少須包含一個格式片段。",
+  "dispenser.disks.missing": "發號機至少須包含一個計數盤片段。",
+  "dispenser.capacity.overflow": "混合基數計數盤總容量超過 64 位元整數上限。",
+  "dispenser.start.invalid": "起始值「{0}」無法與設定的計數盤匹配或已超出容量。",
+  "segment.literal.empty": "常值片段的文字內容不可為空。",
+  "segment.date.format_invalid": "日期片段格式「{0}」無效。",
+  "segment.date.hierarchy_incomplete": "以「{0}」為重設期間時，日期片段必須完整包含所有較粗的時間階層。",
+  "segment.period.finer_than_date": "顯式指定的重設期間「{0}」不可細於日期片段顯示的時間單位。",
+  "segment.field.source_required": "欄位片段必須指定值來源名稱。",
+  "segment.field.source_unknown": "欄位片段引用了未註冊的值來源「{0}」。",
+  "segment.disk.symbols_required": "自訂計數盤至少須設定兩個符號。",
+  "segment.disk.symbol_empty": "自訂計數盤不可包含空符號。",
+  "segment.disk.symbols_duplicate": "自訂計數盤包含重複符號「{0}」。",
+  "segment.disk.kind_invalid": "不支援的計數盤種類「{0}」。",
+  "segment.unknown": "不支援的格式片段類型「{0}」。"
+}
