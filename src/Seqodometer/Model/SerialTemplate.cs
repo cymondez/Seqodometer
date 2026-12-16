@@ -95,7 +95,7 @@ public sealed class SerialTemplate
                     [definition.Name.Length, SerialDefinition.MaxNameLength]));
             }
 
-            if (definition.Name.Any(char.IsWhiteSpace) || definition.Name.Any(char.IsControl))
+            if (!definition.Name.All(IsValidNameChar))
             {
                 errors.Add(new SerialValidationError("dispenser.name.invalid_chars", [definition.Name]));
             }
@@ -186,6 +186,12 @@ public sealed class SerialTemplate
         if (diskSymbols.Count == 0 && diskRulesValid)
         {
             errors.Add(new SerialValidationError("dispenser.disks.missing", []));
+        }
+
+        if (diskRulesValid && diskSymbols.Count >= 2 && HasAmbiguousDiskEncoding(diskSymbols))
+        {
+            errors.Add(new SerialValidationError("dispenser.disks.ambiguous", []));
+            diskRulesValid = false;
         }
 
         if (capacityOverflow)
@@ -315,7 +321,7 @@ public sealed class SerialTemplate
         out long offset)
     {
         offset = 0;
-        return TryParseRecursive(diskSymbols, start, diskIndex: 0, charIndex: 0, acc: 0, out offset);
+        return diskSymbols.Count > 0 ? TryParseRecursive(diskSymbols, start, diskIndex: 0, charIndex: 0, acc: 0, out offset) : false;
     }
 
     private static bool TryParseRecursive(
@@ -520,5 +526,172 @@ public sealed class SerialTemplate
         Span<byte> hash = stackalloc byte[32];
         SHA256.HashData(stream.GetBuffer().AsSpan(0, (int)stream.Length), hash);
         return Convert.ToHexStringLower(hash[..16]);
+    }
+
+    private static bool IsValidNameChar(char c)
+        => c is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '.' or '_' or '-';
+
+    internal static bool HasAmbiguousDiskEncoding(IReadOnlyList<IReadOnlyList<string>> diskSymbols)
+    {
+        var diskCount = diskSymbols.Count;
+        if (diskCount < 2)
+        {
+            return false;
+        }
+
+        // Fast path: fixed-width symbols per disk are strictly uniquely decodable
+        var allUniformLength = true;
+        foreach (var disk in diskSymbols)
+        {
+            var len = disk[0].Length;
+            for (var i = 1; i < disk.Count; i++)
+            {
+                if (disk[i].Length != len)
+                {
+                    allUniformLength = false;
+                    break;
+                }
+            }
+
+            if (!allUniformLength)
+            {
+                break;
+            }
+        }
+
+        if (allUniformLength)
+        {
+            return false;
+        }
+
+        var visited = new HashSet<(int I, int J, byte Side, string Rem, bool Diverged)>();
+        var queue = new Queue<(int I, int J, byte Side, string Rem, bool Diverged)>();
+
+        void Enqueue(int i, int j, byte side, string rem, bool diverged)
+        {
+            var state = (i, j, side, rem, diverged);
+            if (visited.Add(state))
+            {
+                queue.Enqueue(state);
+            }
+        }
+
+        Enqueue(0, 0, 0, string.Empty, false);
+
+        while (queue.Count > 0)
+        {
+            var (i, j, side, rem, diverged) = queue.Dequeue();
+
+            if (side == 0)
+            {
+                if (i == diskCount && j == diskCount)
+                {
+                    if (diverged)
+                    {
+                        return true;
+                    }
+
+                    continue;
+                }
+
+                if (i == diskCount || j == diskCount)
+                {
+                    continue;
+                }
+
+                if (i == j && !diverged)
+                {
+                    // Synchronized identical choice on disk i -> look for first divergence later
+                    Enqueue(i + 1, j + 1, 0, string.Empty, false);
+
+                    var symbols = diskSymbols[i];
+                    for (var a = 0; a < symbols.Count; a++)
+                    {
+                        var sa = symbols[a];
+                        for (var b = a + 1; b < symbols.Count; b++)
+                        {
+                            var sb = symbols[b];
+                            if (sa.StartsWith(sb, StringComparison.Ordinal))
+                            {
+                                Enqueue(i + 1, j + 1, 1, sa[sb.Length..], true);
+                            }
+                            else if (sb.StartsWith(sa, StringComparison.Ordinal))
+                            {
+                                Enqueue(i + 1, j + 1, 2, sb[sa.Length..], true);
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    foreach (var su in diskSymbols[i])
+                    {
+                        foreach (var sv in diskSymbols[j])
+                        {
+                            if (string.Equals(su, sv, StringComparison.Ordinal))
+                            {
+                                Enqueue(i + 1, j + 1, 0, string.Empty, true);
+                            }
+                            else if (su.StartsWith(sv, StringComparison.Ordinal))
+                            {
+                                Enqueue(i + 1, j + 1, 1, su[sv.Length..], true);
+                            }
+                            else if (sv.StartsWith(su, StringComparison.Ordinal))
+                            {
+                                Enqueue(i + 1, j + 1, 2, sv[su.Length..], true);
+                            }
+                        }
+                    }
+                }
+            }
+            else if (side == 1)
+            {
+                if (j >= diskCount)
+                {
+                    continue;
+                }
+
+                foreach (var sv in diskSymbols[j])
+                {
+                    if (rem.Length == sv.Length && string.Equals(rem, sv, StringComparison.Ordinal))
+                    {
+                        Enqueue(i, j + 1, 0, string.Empty, true);
+                    }
+                    else if (rem.StartsWith(sv, StringComparison.Ordinal))
+                    {
+                        Enqueue(i, j + 1, 1, rem[sv.Length..], true);
+                    }
+                    else if (sv.StartsWith(rem, StringComparison.Ordinal))
+                    {
+                        Enqueue(i, j + 1, 2, sv[rem.Length..], true);
+                    }
+                }
+            }
+            else
+            {
+                if (i >= diskCount)
+                {
+                    continue;
+                }
+
+                foreach (var su in diskSymbols[i])
+                {
+                    if (rem.Length == su.Length && string.Equals(rem, su, StringComparison.Ordinal))
+                    {
+                        Enqueue(i + 1, j, 0, string.Empty, true);
+                    }
+                    else if (rem.StartsWith(su, StringComparison.Ordinal))
+                    {
+                        Enqueue(i + 1, j, 2, rem[su.Length..], true);
+                    }
+                    else if (su.StartsWith(rem, StringComparison.Ordinal))
+                    {
+                        Enqueue(i + 1, j, 1, su[rem.Length..], true);
+                    }
+                }
+            }
+        }
+
+        return false;
     }
 }

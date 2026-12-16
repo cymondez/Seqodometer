@@ -29,7 +29,7 @@ public sealed class DistributedLockConcurrencyTests
             issued.OrderBy(static s => s, StringComparer.Ordinal).ToArray());
 
         Assert.Equal(24, spyLock.AcquiredKeys.Count);
-        Assert.All(spyLock.AcquiredKeys, k => Assert.StartsWith("app:cnt:_:", k, StringComparison.Ordinal));
+        Assert.All(spyLock.AcquiredKeys, k => Assert.StartsWith("app:cnt:g:", k, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -54,7 +54,7 @@ public sealed class DistributedLockConcurrencyTests
         }
 
         Assert.Equal(2, spyLock.AcquiredKeys.Count);
-        Assert.All(spyLock.AcquiredKeys, k => Assert.Equal("seq:def:plant-a:inv", k));
+        Assert.All(spyLock.AcquiredKeys, k => Assert.Equal("seq:def:s:7:plant-a:3:inv", k));
     }
 
     [Fact]

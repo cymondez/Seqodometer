@@ -100,7 +100,7 @@ public sealed class SerialDispenserManager : ISerialDispenserManager
 
         var template = SerialTemplate.Compile(definition, _formatter);
         var now = await _clock.GetNowAsync(ct).ConfigureAwait(false);
-        var previewFields = await BuildPreviewFieldsAsync(definition, ct).ConfigureAwait(false);
+        var previewFields = BuildPreviewFields(definition);
 
         var sampleCount = (int)Math.Min(3, template.RemainingCapacity);
         var samples = new string[sampleCount];
@@ -160,9 +160,7 @@ public sealed class SerialDispenserManager : ISerialDispenserManager
     public Task<SerialDispenserInfo?> GetAsync(string name, CancellationToken ct = default)
         => _resolver.ResolveInfoAsync(name, _scopeAccessor.CurrentScope, ct);
 
-    private async Task<IReadOnlyDictionary<string, SerialValue>> BuildPreviewFieldsAsync(
-        SerialDefinition definition,
-        CancellationToken ct)
+    private IReadOnlyDictionary<string, SerialValue> BuildPreviewFields(SerialDefinition definition)
     {
         var result = new Dictionary<string, SerialValue>(StringComparer.Ordinal);
         if (definition.Segments is null)
@@ -180,32 +178,16 @@ public sealed class SerialDispenserManager : ISerialDispenserManager
             if (_valueSources.Contains(field.Source))
             {
                 var info = _valueSources.GetRequiredInfo(field.Source);
-                if (info.Members is { Count: > 0 } members)
+                if (info.Kind == SerialValueSourceKind.CodeSet && info.Members is { Count: > 0 } members)
                 {
                     result[field.Source] = new SerialValue(members[0].Key, members[0].Text);
                     continue;
                 }
 
-                if (info.IsListable)
-                {
-                    try
-                    {
-                        var sourceInstance = _valueSources.ResolveSource(field.Source);
-                        if (sourceInstance is IListableContextValueSource listable)
-                        {
-                            var page = await listable.ListAsync(new SerialValueQuery(Take: 1), ct).ConfigureAwait(false);
-                            if (page.Items.Count > 0)
-                            {
-                                result[field.Source] = new SerialValue(page.Items[0].Key, page.Items[0].Text);
-                                continue;
-                            }
-                        }
-                    }
-                    catch
-                    {
-                        // Preview gracefully falls back when dynamic listing is unavailable
-                    }
-                }
+                // Dynamic context values display source label in previews instead of querying live equipment
+                var label = string.IsNullOrWhiteSpace(info.DisplayName) ? info.Name : info.DisplayName;
+                result[field.Source] = new SerialValue(field.Source, label);
+                continue;
             }
 
             result[field.Source] = new SerialValue(field.Source, $"<{field.Source}>");

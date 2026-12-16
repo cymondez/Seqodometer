@@ -12,6 +12,7 @@ public sealed class SerialMessageFormatterTests
         new SerialValidationError("dispenser.display_name.too_long", [150, 128]),
         new SerialValidationError("dispenser.segments.empty", []),
         new SerialValidationError("dispenser.disks.missing", []),
+        new SerialValidationError("dispenser.disks.ambiguous", []),
         new SerialValidationError("dispenser.capacity.overflow", []),
         new SerialValidationError("dispenser.start.invalid", ["ZZZ"]),
         new SerialValidationError("segment.literal.empty", []),

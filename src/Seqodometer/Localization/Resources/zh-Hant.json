@@ -1,10 +1,11 @@
 {
   "dispenser.name.required": "必須填寫發號機名稱。",
   "dispenser.name.too_long": "發號機名稱長度（{0}）超過上限（{1}）。",
-  "dispenser.name.invalid_chars": "發號機名稱「{0}」不可包含空白或控制字元。",
+  "dispenser.name.invalid_chars": "發號機名稱「{0}」僅允許英數字、句點（.）、底線（_）或連字號（-）。",
   "dispenser.display_name.too_long": "顯示名稱長度（{0}）超過上限（{1}）。",
   "dispenser.segments.empty": "發號機至少須包含一個格式片段。",
   "dispenser.disks.missing": "發號機至少須包含一個計數盤片段。",
+  "dispenser.disks.ambiguous": "自訂計數盤符號表存在歧義，不同序號可能組出相同編號。",
   "dispenser.capacity.overflow": "混合基數計數盤總容量超過 64 位元整數上限。",
   "dispenser.start.invalid": "起始值「{0}」無法與設定的計數盤匹配或已超出容量。",
   "segment.literal.empty": "常值片段的文字內容不可為空。",

@@ -9,10 +9,16 @@ internal static class DistributedLockGuard
     }
 
     public static string CounterLockKey(SeqodometerLockingOptions options, SequenceCounterKey key)
-        => $"{NormalizePrefix(options.KeyPrefix)}cnt:{key.Scope ?? "_"}:{key.Name}:{key.Period ?? "_"}";
+        => $"{NormalizePrefix(options.KeyPrefix)}cnt:{EncodeScope(key.Scope)}:{key.Name.Length}:{key.Name}:{EncodePeriod(key.Period)}";
 
     public static string DefinitionLockKey(SeqodometerLockingOptions options, string definitionName, string? scope)
-        => $"{NormalizePrefix(options.KeyPrefix)}def:{scope ?? "_"}:{definitionName}";
+        => $"{NormalizePrefix(options.KeyPrefix)}def:{EncodeScope(scope)}:{definitionName.Length}:{definitionName}";
+
+    private static string EncodeScope(string? scope)
+        => scope is null ? "g" : $"s:{scope.Length}:{scope}";
+
+    private static string EncodePeriod(string? period)
+        => period is null ? "n" : $"p:{period}";
 
     public static async Task<IDistributedLockHandle> AcquireOrThrowAsync(
         IDistributedLock distributedLock,
