@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="seqHorizonSky" x1="8" y1="8" x2="56" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFAF7B"/>
+      <stop offset="52%" stop-color="#D76D77"/>
+      <stop offset="100%" stop-color="#3A1C71"/>
+    </linearGradient>
+    <linearGradient id="seqSunOrb" x1="20" y1="16" x2="44" y2="40" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFF0C2"/>
+      <stop offset="55%" stop-color="#F6A26B"/>
+      <stop offset="100%" stop-color="#CF5634"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#seqHorizonSky)"/>
+  <circle cx="32" cy="34" r="14" fill="url(#seqSunOrb)"/>
+  <path d="M12 39H52" stroke="#FFF8F0" stroke-width="2.5" stroke-linecap="round"/>
+  <rect x="16" y="44" width="8" height="7" rx="2" fill="#FFF8F0" fill-opacity="0.92"/>
+  <rect x="28" y="44" width="8" height="7" rx="2" fill="#FFF8F0" fill-opacity="0.92"/>
+  <rect x="40" y="44" width="8" height="7" rx="2" fill="#F5B971"/>
+  <path d="M19 47.5H21M31 47.5H33M43 47.5H45" stroke="#2D1B3D" stroke-width="1.8" stroke-linecap="round"/>
+</svg>

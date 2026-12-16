@@ -77,3 +77,9 @@ Desktop.ini
 !.env.example
 *.pfx
 *.snk
+
+## Node.js / Docusaurus 文件站產物
+node_modules/
+.docusaurus/
+website/build/
+.cache-loader/

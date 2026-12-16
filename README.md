@@ -73,4 +73,14 @@ It demonstrates configuration/database override resolution (`Custom`, `System De
 - **Native Atomic Bypass**: Repositories implementing single-command atomic check-and-increment (e.g., Redis Lua or PostgreSQL `INSERT ... ON CONFLICT DO UPDATE ... RETURNING`) can override `IsNativelyAtomic => true` to bypass distributed locks cleanly.
 - **Recommended Adapters**: `DistributedLock` (`Medallion.Threading`: `DistributedLock.Redis`, `DistributedLock.Postgres`, `DistributedLock.SqlServer`, `DistributedLock.MySql`, `DistributedLock.AzureBlobs`, `DistributedLock.ZooKeeper`), `RedLockNet.SERedis`, or `StackExchange.Redis`.
 
-See [Architecture Plan](docs/ARCHITECTURE_PLAN.md) for the complete technical specification.
+## Documentation Website (Docusaurus) & Agent Guides
+
+Interactive technical documentation (with Dawn / Dusk themes and Mermaid architecture diagrams) lives under [`website/`](website) and automatically generates [`llms.txt`](/llms.txt), [`llms-full.txt`](/llms-full.txt), and clean Markdown mirrors (`/llms/*.md`) at build time:
+
+```powershell
+pnpm --dir website install
+pnpm --dir website start
+```
+
+- Repository agent instructions: [`AGENTS.md`](AGENTS.md)
+- Original architecture design document: [`docs/ARCHITECTURE_PLAN.md`](docs/ARCHITECTURE_PLAN.md)

@@ -1,0 +1,153 @@
+/**
+ * Seqodometer Documentation Theme
+ * Light Mode = 黎明 (Dawn): 晨曦奶油底色、珊瑚橘紅主色、鎏金旭日與淡紫灰晨霧
+ * Dark Mode  = 黃昏 (Dusk): 深邃暮紫底色、落日杏橘主色、琥珀餘暉與玫瑰晚霞
+ */
+
+:root {
+  --ifm-color-primary: #cf5634;
+  --ifm-color-primary-dark: #ba4a2a;
+  --ifm-color-primary-darker: #af4528;
+  --ifm-color-primary-darkest: #903921;
+  --ifm-color-primary-light: #d76b4c;
+  --ifm-color-primary-lighter: #db7659;
+  --ifm-color-primary-lightest: #e5967f;
+
+  --ifm-background-color: #fdf8f3;
+  --ifm-background-surface-color: #ffffff;
+  --ifm-font-color-base: #1f2438;
+  --ifm-font-color-secondary: #545d78;
+  --ifm-heading-color: #191d32;
+  --ifm-navbar-background-color: rgba(253, 248, 243, 0.9);
+  --ifm-navbar-link-color: #292f4a;
+  --ifm-footer-background-color: #261d33;
+  --ifm-code-background: #f6ebe1;
+  --ifm-code-font-size: 92%;
+  --ifm-table-border-color: #ecd9ca;
+  --ifm-table-stripe-background: #faf2ea;
+  --ifm-toc-border-color: #ecd9ca;
+  --ifm-hr-border-color: #ecd9ca;
+
+  --ifm-font-family-base: 'Inter', 'Noto Sans TC', 'Microsoft JhengHei', system-ui, -apple-system, sans-serif;
+  --ifm-font-family-monospace: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+
+  --seq-horizon-bg: linear-gradient(135deg, #fff8ef 0%, #fde6d4 46%, #f4d8e6 100%);
+  --seq-sun-glow: radial-gradient(circle, rgba(244, 151, 108, 0.34) 0%, rgba(217, 145, 43, 0.14) 48%, rgba(244, 151, 108, 0) 74%);
+  --seq-card-bg: #ffffff;
+  --seq-card-border: #efdcd0;
+  --seq-card-shadow: 0 10px 30px rgba(84, 52, 64, 0.07);
+  --seq-accent-gold: #d4891f;
+  --seq-accent-rose: #c75b7a;
+  --seq-pill-bg: rgba(207, 86, 52, 0.11);
+  --seq-pill-fg: #a83c20;
+  --seq-dial-bg: #241c33;
+  --seq-dial-border: #4d365c;
+  --seq-dial-fg: #ffcf96;
+  --seq-dial-sep: #b794bf;
+  --seq-mermaid-bg: #fffaf5;
+  --docusaurus-highlighted-code-line-bg: rgba(207, 86, 52, 0.1);
+}
+
+[data-theme='dark'] {
+  --ifm-color-primary: #f4976c;
+  --ifm-color-primary-dark: #f1824f;
+  --ifm-color-primary-darker: #ef7740;
+  --ifm-color-primary-darkest: #e75817;
+  --ifm-color-primary-light: #f7ac89;
+  --ifm-color-primary-lighter: #f8b798;
+  --ifm-color-primary-lightest: #fcd6c4;
+
+  --ifm-background-color: #14101e;
+  --ifm-background-surface-color: #1d172c;
+  --ifm-font-color-base: #f3edf7;
+  --ifm-font-color-secondary: #beb2d0;
+  --ifm-heading-color: #fff6ed;
+  --ifm-navbar-background-color: rgba(20, 16, 30, 0.9);
+  --ifm-navbar-link-color: #efe8f6;
+  --ifm-footer-background-color: #0d0a14;
+  --ifm-code-background: #251d38;
+  --ifm-table-border-color: #382c52;
+  --ifm-table-stripe-background: #191426;
+  --ifm-toc-border-color: #382c52;
+  --ifm-hr-border-color: #382c52;
+
+  --seq-horizon-bg: linear-gradient(135deg, #161124 0%, #2d1b3f 50%, #4d233f 100%);
+  --seq-sun-glow: radial-gradient(circle, rgba(244, 151, 108, 0.28) 0%, rgba(199, 91, 122, 0.16) 48%, rgba(22, 17, 36, 0) 74%);
+  --seq-card-bg: #1e182e;
+  --seq-card-border: #3a2d54;
+  --seq-card-shadow: 0 12px 32px rgba(6, 4, 12, 0.45);
+  --seq-accent-gold: #f5b971;
+  --seq-accent-rose: #e37ba0;
+  --seq-pill-bg: rgba(244, 151, 108, 0.15);
+  --seq-pill-fg: #ffbe9d;
+  --seq-dial-bg: #0f0b18;
+  --seq-dial-border: #4e345c;
+  --seq-dial-fg: #ffd29d;
+  --seq-dial-sep: #b794bf;
+  --seq-mermaid-bg: #191426;
+  --docusaurus-highlighted-code-line-bg: rgba(244, 151, 108, 0.14);
+}
+
+/* Navbar polish */
+.navbar {
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--seq-card-border);
+  box-shadow: none;
+}
+
+.navbar__title {
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.seq-nav-version {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--seq-pill-bg);
+  color: var(--seq-pill-fg);
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.78rem;
+  font-weight: 600;
+  border: 1px solid var(--seq-card-border);
+}
+
+/* Subtle dawn-to-dusk top accent ribbon */
+.navbar::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #f5b971 0%, #cf5634 40%, #c75b7a 75%, #4a235a 100%);
+}
+
+/* Docs & tables polish */
+.markdown table {
+  border-collapse: collapse;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--ifm-table-border-color);
+}
+
+.markdown th {
+  background: var(--seq-pill-bg);
+  font-weight: 700;
+}
+
+.docusaurus-mermaid-container {
+  background: var(--seq-mermaid-bg);
+  border: 1px solid var(--seq-card-border);
+  border-radius: 14px;
+  padding: 18px;
+  margin: 18px 0;
+  overflow-x: auto;
+  text-align: center;
+}
+
+/* Footer horizon accent */
+.footer--dark {
+  border-top: 3px solid var(--ifm-color-primary);
+}
