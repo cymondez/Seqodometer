@@ -9,13 +9,11 @@ public sealed class SeqodometerBuilder
     internal SeqodometerBuilder(
         IServiceCollection services,
         SerialValueSourceRegistrationCollection valueSourceRegistrations,
-        SeqodometerSequenceOptions sequenceOptions,
-        SeqodometerConfigurationOptions configurationOptions)
+        SeqodometerSequenceOptions sequenceOptions)
     {
         Services = services;
         ValueSourceRegistrations = valueSourceRegistrations;
         SequenceOptions = sequenceOptions;
-        ConfigurationOptions = configurationOptions;
     }
 
     /// <summary>底層 DI 服務集合。</summary>
@@ -23,7 +21,6 @@ public sealed class SeqodometerBuilder
 
     internal SerialValueSourceRegistrationCollection ValueSourceRegistrations { get; }
     internal SeqodometerSequenceOptions SequenceOptions { get; }
-    internal SeqodometerConfigurationOptions ConfigurationOptions { get; }
 
     /// <summary>註冊宣告式靜態樣板流水號規則。</summary>
     public SeqodometerBuilder DefineSequence(
@@ -38,7 +35,8 @@ public sealed class SeqodometerBuilder
     /// <summary>註冊程式碼層（D 層）發號機預設定義。</summary>
     public SeqodometerBuilder DefineDispenser(SerialDefinition definition)
     {
-        ConfigurationOptions.SetCodeDefault(definition);
+        ArgumentNullException.ThrowIfNull(definition);
+        Services.Configure<SeqodometerConfigurationOptions>(o => o.SetCodeDefault(definition));
         return this;
     }
 
@@ -119,17 +117,50 @@ public sealed class SeqodometerBuilder
             throw new ArgumentOutOfRangeException(nameof(ttl), ttl, "Definition cache TTL must be positive.");
         }
 
-        ConfigurationOptions.DefinitionCacheTtl = ttl;
+        Services.Configure<SeqodometerConfigurationOptions>(o => o.DefinitionCacheTtl = ttl);
         return this;
     }
 
-    /// <summary>抽換跨實例分散式鎖實作並選配鎖定選項（預設註冊為 Singleton）。</summary>
+    /// <summary>抽換跨實例分散式鎖實作並選配鎖定選項（預設註冊為 Singleton，並同時可解析具體型別）。</summary>
     public SeqodometerBuilder UseDistributedLock<TDistributedLock>(
         Action<SeqodometerLockingOptions>? configure = null,
         ServiceLifetime lifetime = ServiceLifetime.Singleton)
         where TDistributedLock : class, IDistributedLock
     {
-        Services.Replace(ServiceDescriptor.Describe(typeof(IDistributedLock), typeof(TDistributedLock), lifetime));
+        Services.TryAdd(ServiceDescriptor.Describe(typeof(TDistributedLock), typeof(TDistributedLock), lifetime));
+        Services.Replace(ServiceDescriptor.Describe(
+            typeof(IDistributedLock),
+            static sp => sp.GetRequiredService<TDistributedLock>(),
+            lifetime));
+        if (configure is not null)
+        {
+            Services.Configure(configure);
+        }
+        return this;
+    }
+
+    /// <summary>透過工廠委派抽換分散式鎖實作並選配鎖定選項。</summary>
+    public SeqodometerBuilder UseDistributedLock(
+        Func<IServiceProvider, IDistributedLock> factory,
+        Action<SeqodometerLockingOptions>? configure = null,
+        ServiceLifetime lifetime = ServiceLifetime.Singleton)
+    {
+        ArgumentNullException.ThrowIfNull(factory);
+        Services.Replace(ServiceDescriptor.Describe(typeof(IDistributedLock), factory, lifetime));
+        if (configure is not null)
+        {
+            Services.Configure(configure);
+        }
+        return this;
+    }
+
+    /// <summary>直接註冊指定的分散式鎖單例並選配鎖定選項。</summary>
+    public SeqodometerBuilder UseDistributedLock(
+        IDistributedLock distributedLock,
+        Action<SeqodometerLockingOptions>? configure = null)
+    {
+        ArgumentNullException.ThrowIfNull(distributedLock);
+        Services.Replace(ServiceDescriptor.Singleton(distributedLock));
         if (configure is not null)
         {
             Services.Configure(configure);
@@ -153,19 +184,63 @@ public sealed class SeqodometerBuilder
         return this;
     }
 
-    /// <summary>替換時鐘實作。</summary>
+    /// <summary>替換時鐘實作（同時註冊具體型別與 <see cref="ISerialClock"/> 轉發至同一實例）。</summary>
     public SeqodometerBuilder UseClock<TClock>(ServiceLifetime lifetime = ServiceLifetime.Singleton)
         where TClock : class, ISerialClock
     {
-        Services.Replace(ServiceDescriptor.Describe(typeof(ISerialClock), typeof(TClock), lifetime));
+        Services.TryAdd(ServiceDescriptor.Describe(typeof(TClock), typeof(TClock), lifetime));
+        Services.Replace(ServiceDescriptor.Describe(
+            typeof(ISerialClock),
+            static sp => sp.GetRequiredService<TClock>(),
+            lifetime));
         return this;
     }
 
-    /// <summary>替換隔離範疇存取器實作。</summary>
+    /// <summary>透過工廠委派替換時鐘實作。</summary>
+    public SeqodometerBuilder UseClock(
+        Func<IServiceProvider, ISerialClock> factory,
+        ServiceLifetime lifetime = ServiceLifetime.Singleton)
+    {
+        ArgumentNullException.ThrowIfNull(factory);
+        Services.Replace(ServiceDescriptor.Describe(typeof(ISerialClock), factory, lifetime));
+        return this;
+    }
+
+    /// <summary>直接註冊指定的時鐘單例實例。</summary>
+    public SeqodometerBuilder UseClock(ISerialClock clock)
+    {
+        ArgumentNullException.ThrowIfNull(clock);
+        Services.Replace(ServiceDescriptor.Singleton(clock));
+        return this;
+    }
+
+    /// <summary>替換隔離範疇存取器實作（同時註冊具體型別與 <see cref="ISerialScopeAccessor"/> 轉發至同一實例）。</summary>
     public SeqodometerBuilder UseScopeAccessor<TAccessor>(ServiceLifetime lifetime = ServiceLifetime.Singleton)
         where TAccessor : class, ISerialScopeAccessor
     {
-        Services.Replace(ServiceDescriptor.Describe(typeof(ISerialScopeAccessor), typeof(TAccessor), lifetime));
+        Services.TryAdd(ServiceDescriptor.Describe(typeof(TAccessor), typeof(TAccessor), lifetime));
+        Services.Replace(ServiceDescriptor.Describe(
+            typeof(ISerialScopeAccessor),
+            static sp => sp.GetRequiredService<TAccessor>(),
+            lifetime));
+        return this;
+    }
+
+    /// <summary>透過工廠委派替換隔離範疇存取器實作。</summary>
+    public SeqodometerBuilder UseScopeAccessor(
+        Func<IServiceProvider, ISerialScopeAccessor> factory,
+        ServiceLifetime lifetime = ServiceLifetime.Singleton)
+    {
+        ArgumentNullException.ThrowIfNull(factory);
+        Services.Replace(ServiceDescriptor.Describe(typeof(ISerialScopeAccessor), factory, lifetime));
+        return this;
+    }
+
+    /// <summary>直接註冊指定的隔離範疇存取器單例實例。</summary>
+    public SeqodometerBuilder UseScopeAccessor(ISerialScopeAccessor accessor)
+    {
+        ArgumentNullException.ThrowIfNull(accessor);
+        Services.Replace(ServiceDescriptor.Singleton(accessor));
         return this;
     }
 }

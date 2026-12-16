@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 namespace Seqodometer;
@@ -6,6 +7,14 @@ namespace Seqodometer;
 public sealed class SeqodometerOptionsValidator : IValidateOptions<SeqodometerConfigurationOptions>
 {
     private readonly SerialValueSourceRegistrationCollection _sourceRegistrations;
+
+    /// <summary>由 DI 容器建構設定驗證器實例。</summary>
+    [ActivatorUtilitiesConstructor]
+    public SeqodometerOptionsValidator(IServiceProvider serviceProvider)
+    {
+        ArgumentNullException.ThrowIfNull(serviceProvider);
+        _sourceRegistrations = serviceProvider.GetRequiredService<SerialValueSourceRegistrationCollection>();
+    }
 
     internal SeqodometerOptionsValidator(SerialValueSourceRegistrationCollection sourceRegistrations)
     {

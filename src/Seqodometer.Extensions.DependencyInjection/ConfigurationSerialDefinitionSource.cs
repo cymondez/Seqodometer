@@ -109,15 +109,15 @@ public sealed class ConfigurationSerialDefinitionSource : ISerialDefinitionSourc
         return obj.Deserialize<SerialDefinition>(SerialJson.Options);
     }
 
-    private static JsonNode? ConvertSectionToJsonNode(IConfigurationSection section)
+    private static JsonNode? ConvertSectionToJsonNode(IConfigurationSection section, string? propertyName = null)
     {
         var children = section.GetChildren().ToArray();
         if (children.Length == 0)
         {
-            return ParseScalar(section.Value);
+            return ParseScalar(section.Value, propertyName);
         }
 
-        // Treat numeric 0..N-1 sequential keys as a JSON array
+        // Treat strictly contiguous numeric 0..N-1 sequential keys as a JSON array
         var allSequentialIndices = true;
         var indexed = new SortedDictionary<int, IConfigurationSection>();
         foreach (var child in children)
@@ -133,7 +133,11 @@ public sealed class ConfigurationSerialDefinitionSource : ISerialDefinitionSourc
             }
         }
 
-        if (allSequentialIndices && indexed.Count == children.Length && indexed.Keys.First() == 0)
+        if (allSequentialIndices
+            && indexed.Count == children.Length
+            && indexed.Count > 0
+            && indexed.Keys.First() == 0
+            && indexed.Keys.Last() == children.Length - 1)
         {
             var array = new JsonArray();
             foreach (var item in indexed.Values)
@@ -146,26 +150,29 @@ public sealed class ConfigurationSerialDefinitionSource : ISerialDefinitionSourc
         var obj = new JsonObject();
         foreach (var child in children)
         {
-            obj[child.Key] = ConvertSectionToJsonNode(child);
+            obj[child.Key] = ConvertSectionToJsonNode(child, child.Key);
         }
         return obj;
     }
 
-    private static JsonNode? ParseScalar(string? value)
+    private static JsonNode? ParseScalar(string? value, string? propertyName)
     {
         if (value is null)
         {
             return null;
         }
 
-        if (string.Equals(value, "true", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(propertyName, "inKey", StringComparison.OrdinalIgnoreCase))
         {
-            return JsonValue.Create(true);
-        }
+            if (string.Equals(value, "true", StringComparison.OrdinalIgnoreCase))
+            {
+                return JsonValue.Create(true);
+            }
 
-        if (string.Equals(value, "false", StringComparison.OrdinalIgnoreCase))
-        {
-            return JsonValue.Create(false);
+            if (string.Equals(value, "false", StringComparison.OrdinalIgnoreCase))
+            {
+                return JsonValue.Create(false);
+            }
         }
 
         return JsonValue.Create(value);
