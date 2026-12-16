@@ -209,7 +209,7 @@ sequenceDiagram
 
 #### 3. 兩組臨界區鎖鍵設計與原生原子旁路（`IsNativelyAtomic`）
 
-`Seqodometer` 將需要跨節點互斥的臨界區精準收斂至兩類細粒度資源鎖鍵（皆可透過 `DistributedLockOptions.KeyPrefix` 加上應用程式隔離前綴，預設為 `"seq:"`）：
+`Seqodometer` 將需要跨節點互斥的臨界區精準收斂至兩類細粒度資源鎖鍵（皆可透過 `SeqodometerLockingOptions.KeyPrefix` 加上應用程式隔離前綴，預設為 `"seq:"`）：
 
 | 臨界區類別 | 鎖鍵格式（預設前綴 `seq:`） | 保護範圍與併發語意 |
 | :--- | :--- | :--- |
@@ -221,7 +221,7 @@ sequenceDiagram
 #### 4. `LocalDistributedLock` 預設與叢集誤用防護（`RequireDistributedLock`）
 
 - **純 BCL 單機預設**：`Seqodometer` 核心內建 `LocalDistributedLock`（以執行緒安全的 `ConcurrentDictionary<string, SemaphoreSlim>` 維護各資源鎖鍵的跨執行緒互斥），讓單機服務與整合測試開箱即具備完整的執行緒安全保障，零外部相依。
-- **叢集誤用快速失敗（Fail-Fast）**：於多實例水平擴展環境，若誤留單機 `LocalDistributedLock`，不同節點之間將無法互斥。架構因此提供 `DistributedLockOptions.RequireDistributedLock`（預設 `false`）：一旦設為 `true`，無論是 `SeqodometerRuntime.Create(...)` 建構階段或 `Seqodometer.Extensions.DependencyInjection` 的 Post-Configuration 啟動檢核，只要偵測到當前解析到的 `IDistributedLock` 仍為 `LocalDistributedLock`，即於啟動期立即拋出 `InvalidOperationException` 中斷啟動。
+- **叢集誤用快速失敗（Fail-Fast）**：於多實例水平擴展環境，若誤留單機 `LocalDistributedLock`，不同節點之間將無法互斥。架構因此提供 `SeqodometerLockingOptions.RequireDistributedLock`（預設 `false`）：一旦設為 `true`，無論是 `SeqodometerRuntime.Create(...)` 建構階段或 `Seqodometer.Extensions.DependencyInjection` 的 Post-Configuration 啟動檢核，只要偵測到當前解析到的 `IDistributedLock` 仍為 `LocalDistributedLock`，即於啟動期立即拋出 `InvalidOperationException` 中斷啟動。
 
 #### 5. 外層未提交資料庫交易的雙重防護（Outer Uncommitted Transaction Protection）
 
@@ -292,7 +292,7 @@ flowchart BT
 | NuGet 套件 ID | 目標受眾 | 外部 NuGet 相依 | 核心內容與職責 |
 | :--- | :--- | :--- | :--- |
 | **`Seqodometer.Abstractions`** | 應用領域層、Web API DTO 契約專案、第三方儲存／鎖定實作者 | **無**（僅 .NET 10 BCL） | 定義 `ISequenceCounterRepository`、`ISerialDefinitionRepository`、`ISerialDefinitionSource`、`IDistributedLock`、`IDistributedLockHandle`、`ISerialScopeAccessor`、`ISerialClock`、`IContextValueSource`、`ISerialDispenserFactory`、`ISerialDispenserManager`、`ISequenceCodeGenerator`、領域模型及 JSON 轉換器。 |
-| **`Seqodometer`** | 純 C# 程式、微服務、CLI 工具、單元測試、第三方容器架構 | **無**（僅 .NET 10 BCL 與內建 `System.Text.Json`） | 封裝里程表除法引擎、回溯 `ParseOffset`、樣板編譯、純函式驗證器、四階定義解析器、快取裝飾器、`CasSequenceCounterRepositoryBase`、純 POCO 選項（含 `DistributedLockOptions`）、`LocalDistributedLock`、`Dictionary`／`Json` 定義來源、`InMemory` 倉儲、雙語訊息格式化器及無容器入口 `SeqodometerRuntime.Create(...)`。 |
+| **`Seqodometer`** | 純 C# 程式、微服務、CLI 工具、單元測試、第三方容器架構 | **無**（僅 .NET 10 BCL 與內建 `System.Text.Json`） | 封裝里程表除法引擎、回溯 `ParseOffset`、樣板編譯、純函式驗證器、四階定義解析器、快取裝飾器、`CasSequenceCounterRepositoryBase`、純 POCO 選項（含 `SeqodometerLockingOptions`）、`LocalDistributedLock`、`Dictionary`／`Json` 定義來源、`InMemory` 倉儲、雙語訊息格式化器及無容器入口 `SeqodometerRuntime.Create(...)`。 |
 | **`Seqodometer.Extensions.DependencyInjection`** *(選配宿主套件)* | 使用 ASP.NET Core、`Microsoft.Extensions.Hosting` 或 MSDI 的應用 | `Microsoft.Extensions.Configuration.Abstractions`<br/>`Microsoft.Extensions.DependencyInjection.Abstractions`<br/>`Microsoft.Extensions.Options`<br/>`Microsoft.Extensions.Options.ConfigurationExtensions` | 提供 `services.AddSeqodometer(...)` Fluent Builder、`ConfigurationSerialDefinitionSource`（綁定 `IConfiguration` 的 `Seqodometer:Dispensers`）、基於 `IServiceProvider` 的 `AddContextValue<TSource>()`、以及結合 `IOptions<T>` 的啟動期驗證（含 `RequireDistributedLock` 叢集防呆檢核）。 |
 | **`Seqodometer.EntityFrameworkCore`** *(選配儲存橋接套件)* | 選用 EF Core 作為資料庫存取層的專案 | `Microsoft.EntityFrameworkCore.Relational` (`10.0.*`) | 對任何標準 `DbContext` 提供即插即用的計數器與定義儲存實作（同時支援手動建構或 `IServiceCollection` 擴充註冊）。內部使用 `internal SequenceCounterRow`（預設表名 `seqodometer_counters`）與 `internal SerialDefinitionRow`（預設表名 `seqodometer_definitions`），**不外洩任何 Entity 型別**。 |
 
@@ -303,9 +303,9 @@ flowchart BT
 3. **Savepoint 相容、樂觀並行重試與分散式鎖雙重防護**：建列撞唯一索引時倚靠 EF Core 在既有交易內的 Savepoint 復原並將 `Entry.State = EntityState.Detached`，避免污染 PostgreSQL 外層交易或引發 SQLite 巢狀寫入鎖死鎖；`Value` 欄設為 `IsConcurrencyToken()`，並覆用核心提供的 `CasSequenceCounterRepositoryBase` 重試機制。搭配門面層 `IDistributedLock`，形成「跨實例先行排隊減少碰撞 ＋ 資料庫交易內並發控制防止未提交交易重號」的雙重保障。
 4. **獨立 DbContext 路由選配（`ISeqodometerDbContextAccessor<TDbContext>`）**：支援單庫直接解析 Scoped `TDbContext`；若多租戶架構採「租戶業務庫分離、全域定義庫集中」部署，僅需覆寫 Accessor 依 `SeqodometerDbKind.Counter`（當下範疇庫）與 `SeqodometerDbKind.Definition`（Host 主庫）回傳對應 `DbContext` 即可。
 
-### 4.4 非 EF Core 實作示範（Redis 與 Dapper 零框架接入）
+### 4.4 非 EF Core 實作示範與相容分散式鎖選型指南
 
-以下示範證明引用端完全無須安裝 EF Core 即可輕鬆對接任意儲存引擎：
+以下示範證明引用端完全無須安裝 EF Core 即可對接任意儲存引擎，並展示如何依既有基礎設施挑選並轉接相容的分散式鎖套件：
 
 #### 範例 A：Redis 實作 `ISequenceCounterRepository`（原子腳本守住上限）
 
@@ -363,12 +363,45 @@ public sealed class DapperSequenceCounterRepository(NpgsqlConnection connection)
 
 > 註：上例的 PostgreSQL `INSERT ... ON CONFLICT DO UPDATE ... RETURNING` 單條 SQL 指令本身已具備原子檢驗與遞增能力，可選擇覆寫 `public bool IsNativelyAtomic => true;`，讓發號門面自動略過 `IDistributedLock` 鎖定成本。
 
-#### 範例 C：引用端對接 Redis 分散式鎖（~25 行轉接宿主 `IDistributedLock`）
+#### 相容 .NET 分散式鎖套件建議清單
 
-當引用端使用不具原生單指令上限檢查之計數器倉儲（或須嚴格序列化多節點同時存取 `SaveAsync`/`DeleteAsync`）時，可直接將宿主現有的 Redis 鎖轉接至 `IDistributedLock`：
+`Seqodometer` 核心僅內建單機 `LocalDistributedLock` 以保持零外部相依；多節點環境建議搭配 `RequireDistributedLock = true`，並依團隊現有基礎設施從下列社群成熟套件或宿主鎖服務擇一轉接：
+
+| 推薦優先級 | 套件／方案 | NuGet 套件 ID | 支援後端與底層機制 | 內建自動續租（Watchdog） | 適用情境 |
+| :--- | :--- | :--- | :--- | :---: | :--- |
+| **首選（通用）** | **DistributedLock** (`Medallion.Threading`) | `DistributedLock.Core` 搭配：<br/>• `DistributedLock.Redis`<br/>• `DistributedLock.Postgres`<br/>• `DistributedLock.SqlServer`<br/>• `DistributedLock.MySql`<br/>• `DistributedLock.AzureBlobs`<br/>• `DistributedLock.ZooKeeper`<br/>• `DistributedLock.FileSystem` | • **Redis**（支援單節點與多節點 Redlock Quorum）<br/>• **PostgreSQL**（Advisory Locks）<br/>• **SQL Server**（`sp_getapplock`）<br/>• **MySQL**（`GET_LOCK`）<br/>• **Azure Blob**（Blob Leases）<br/>• **ZooKeeper**／**FileSystem** | 是 | **最推薦**。若系統已有 PostgreSQL 或 SQL Server，可直接沿用資料庫鎖而**無須另架 Redis**；一套約 15 行轉接器即可通吃全部後端。 |
+| **次選（純 Redis 高可用）** | **RedLock.net** | `RedLockNet.SERedis` | **Redis**（多主節點 Quorum Redlock 演算法） | 是 | 團隊原本就採用 `RedLock.net` 與多台獨立 Redis Master 節點。 |
+| **輕量自訂** | **StackExchange.Redis**（原生實作） | `StackExchange.Redis` | **Redis**（`StringSetAsync(..., When.NotExists)` ＋ Lua token 驗簽 `DEL`） | 否 | 已有單機／主從 Redis、臨界區極短（毫秒級），且不想引入額外第三方鎖套件。 |
+| **平台／宿主框架** | 既有系統鎖（如 Dapr Lock API 或企業內部鎖框架） | 依宿主系統 | 由宿主既有基礎設施決定 | 視實作 | 宿主系統已統一封裝分散式鎖服務時，直接寫薄轉接器對接 `IDistributedLock` 即可。 |
+
+#### 範例 C（首選）：對接 `DistributedLock`（`Medallion.Threading`）通用適配器
+
+透過 `DistributedLock.Core` 的 `IDistributedLockProvider`，約 15 行即可讓 `Seqodometer` 無痛使用 Redis、PostgreSQL Advisory Lock、SQL Server `sp_getapplock` 等多種分散式鎖後端（並自動獲得 Watchdog 續租保護）：
 
 ```csharp
-public sealed class RedisDistributedLock(IConnectionMultiplexer redis, DistributedLockOptions options) : IDistributedLock
+public sealed class MedallionDistributedLockAdapter(
+    Medallion.Threading.IDistributedLockProvider provider) : Seqodometer.IDistributedLock
+{
+    public async Task<IDistributedLockHandle?> TryAcquireAsync(
+        string name, TimeSpan timeout = default, CancellationToken ct = default)
+    {
+        var handle = await provider.CreateLock(name).TryAcquireAsync(timeout, ct);
+        return handle is null ? null : new HandleWrapper(handle);
+    }
+
+    private sealed class HandleWrapper(IAsyncDisposable inner) : IDistributedLockHandle
+    {
+        public ValueTask DisposeAsync() => inner.DisposeAsync();
+    }
+}
+```
+
+#### 範例 D（原生 Redis 輕量參考）：引用端以 `StackExchange.Redis` 實作 `IDistributedLock`
+
+若不想引入第三方鎖套件，亦可直接傳入專屬租期參數 `TimeSpan lockExpiry`（完全獨立於核心的 `SeqodometerLockingOptions`）實作輕量 Redis 鎖：
+
+```csharp
+public sealed class RedisDistributedLock(IConnectionMultiplexer redis, TimeSpan lockExpiry) : IDistributedLock
 {
     private const string UnlockLua = """
         if redis.call('get', KEYS[1]) == ARGV[1] then
@@ -387,7 +420,7 @@ public sealed class RedisDistributedLock(IConnectionMultiplexer redis, Distribut
 
         while (true)
         {
-            if (await db.StringSetAsync(name, token, options.DefaultExpiry, When.NotExists))
+            if (await db.StringSetAsync(name, token, lockExpiry, When.NotExists))
                 return new RedisLockHandle(db, name, token);
 
             if (DateTimeOffset.UtcNow >= deadline) return null;
@@ -402,6 +435,8 @@ public sealed class RedisDistributedLock(IConnectionMultiplexer redis, Distribut
     }
 }
 ```
+
+> 註：原生 `SET NX PX` 實作不包含後台自動續租（Watchdog）；若取號期間可能遭遇資料庫慢查詢或鎖定時間較長的建列操作，優先建議採用範例 C 的 `DistributedLock`（`Medallion.Threading`）或 `RedLockNet.SERedis`。
 
 ---
 
@@ -699,11 +734,13 @@ public interface IDistributedLock
         CancellationToken ct = default);
 }
 
-/// <summary>分散式鎖純 POCO 組態選項（核心內建，無外部 IOptions 相依）。</summary>
-public sealed class DistributedLockOptions
+/// <summary>
+/// 鎖定機制純 POCO 呼叫端選項（核心內建，無外部 IOptions 相依）。
+/// 僅包含與後端無關之鎖鍵前綴、取得逾時與叢集安全檢核；鎖租期（TTL）／自動續租與重試間隔由各外部鎖適配器自行管理。
+/// </summary>
+public sealed class SeqodometerLockingOptions
 {
     public string KeyPrefix { get; set; } = "seq:";
-    public TimeSpan DefaultExpiry { get; set; } = TimeSpan.FromSeconds(30);
     public TimeSpan AcquireTimeout { get; set; } = TimeSpan.FromSeconds(5);
 
     /// <summary>設為 true 時，若實際啟用之 IDistributedLock 仍為單機 LocalDistributedLock，啟動階段立即快速失敗。</summary>
@@ -988,6 +1025,8 @@ services.AddSeqodometer(o => o
 
 ### 6.1 開源儲存庫目錄結構
 
+實體目錄維持扁平 `src/`（4 個發行套件位於同一層級），以維持最單純的 `<ProjectReference>`、CI `dotnet pack` 與 `Directory.Build.props` 繼承規則；同時於 `Seqodometer.sln` 內使用邏輯 Solution Folders 分組（`Core`：`Seqodometer.Abstractions`、`Seqodometer`；`Hosting`：`Seqodometer.Extensions.DependencyInjection`；`Storage`：`Seqodometer.EntityFrameworkCore`）。
+
 ```text
 Seqodometer/
 ├── .editorconfig
@@ -1063,8 +1102,8 @@ Seqodometer/
 │   │   │       ├── en.json
 │   │   │       └── zh-Hant.json
 │   │   ├── Locking/
-│   │   │   ├── DistributedLockOptions.cs
-│   │   │   └── LocalDistributedLock.cs
+│   │   │   ├── LocalDistributedLock.cs
+│   │   │   └── SeqodometerLockingOptions.cs
 │   │   ├── Model/
 │   │   │   ├── SerialDefinitionValidator.cs
 │   │   │   └── SerialTemplate.cs
@@ -1078,9 +1117,9 @@ Seqodometer/
 │   ├── Seqodometer.Extensions.DependencyInjection/
 │   │   ├── Seqodometer.Extensions.DependencyInjection.csproj
 │   │   ├── ConfigurationSerialDefinitionSource.cs
-│   │   ├── DistributedLockOptionsPostConfigure.cs
 │   │   ├── SeqodometerBuilder.cs
 │   │   ├── SeqodometerConfigurationOptions.cs
+│   │   ├── SeqodometerLockingOptionsPostConfigure.cs
 │   │   ├── SeqodometerOptionsValidator.cs
 │   │   └── SeqodometerServiceCollectionExtensions.cs
 │   │
