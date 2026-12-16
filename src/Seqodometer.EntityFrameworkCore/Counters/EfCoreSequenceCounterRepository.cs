@@ -1,9 +1,10 @@
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Seqodometer;
 
-/// <summary>基於 EF Core 與 <c>CasSequenceCounterRepositoryBase</c> 的計數器倉儲實作。</summary>
+/// <summary>基於 EF Core 與 <c>CasSequenceCounterRepositoryBase</c> 的計數器倉儲實作（不污染共用 <see cref="DbContext"/> 追蹤狀態）。</summary>
 /// <typeparam name="TDbContext">包含 Seqodometer 資料表映射的 <see cref="DbContext"/> 型別。</typeparam>
 public sealed class EfCoreSequenceCounterRepository<TDbContext> : CasSequenceCounterRepositoryBase
     where TDbContext : DbContext
@@ -33,16 +34,94 @@ public sealed class EfCoreSequenceCounterRepository<TDbContext> : CasSequenceCou
         CancellationToken ct)
     {
         var db = await _accessor.GetDbContextAsync(SeqodometerDbKind.Counter, ct).ConfigureAwait(false);
-        var set = db.Set<SequenceCounterRow>();
+        if (!db.Database.IsRelational())
+        {
+            return await TryIncrementNonRelationalAsync(db, key, maxValue, ct).ConfigureAwait(false);
+        }
 
-        var scope = key.Scope;
+        var set = db.Set<SequenceCounterRow>();
+        var scopeKey = EfCoreRelationalSqlHelper.NormalizeScopeKey(key.Scope);
+        var periodKey = EfCoreRelationalSqlHelper.NormalizePeriodKey(key.Period);
         var name = key.Name;
-        var period = key.Period;
+
+        var existing = await set
+            .AsNoTracking()
+            .Where(r => r.ScopeKey == scopeKey && r.Name == name && r.PeriodKey == periodKey)
+            .Select(static r => new { r.Id, r.Value })
+            .FirstOrDefaultAsync(ct)
+            .ConfigureAwait(false);
+
+        if (existing is not null)
+        {
+            if (maxValue.HasValue && existing.Value >= maxValue.Value)
+            {
+                return (true, null);
+            }
+
+            var expectedValue = existing.Value;
+            var nextValue = expectedValue + 1;
+            var affected = await set
+                .Where(r => r.Id == existing.Id && r.Value == expectedValue)
+                .ExecuteUpdateAsync(s => s.SetProperty(static r => r.Value, nextValue), ct)
+                .ConfigureAwait(false);
+
+            return affected > 0 ? (true, nextValue) : (false, null);
+        }
+
+        var tx = db.Database.CurrentTransaction;
+        string? savepointName = null;
+        if (tx is not null && tx.SupportsSavepoints)
+        {
+            savepointName = $"seq_cnt_{Guid.NewGuid():N}";
+            await tx.CreateSavepointAsync(savepointName, ct).ConfigureAwait(false);
+        }
+
+        try
+        {
+            await EfCoreRelationalSqlHelper.ExecuteInsertAsync(
+                db,
+                typeof(SequenceCounterRow),
+                [
+                    (nameof(SequenceCounterRow.ScopeKey), scopeKey),
+                    (nameof(SequenceCounterRow.PeriodKey), periodKey),
+                    (nameof(SequenceCounterRow.Scope), key.Scope),
+                    (nameof(SequenceCounterRow.Name), name),
+                    (nameof(SequenceCounterRow.Period), key.Period),
+                    (nameof(SequenceCounterRow.Value), 1L),
+                ],
+                ct).ConfigureAwait(false);
+
+            if (savepointName is not null && tx is not null)
+            {
+                await tx.ReleaseSavepointAsync(savepointName, ct).ConfigureAwait(false);
+            }
+
+            return (true, 1L);
+        }
+        catch (DbException ex) when (EfCoreRelationalSqlHelper.IsUniqueConstraintViolation(ex))
+        {
+            if (savepointName is not null && tx is not null)
+            {
+                await tx.RollbackToSavepointAsync(savepointName, ct).ConfigureAwait(false);
+            }
+
+            return (false, null);
+        }
+    }
+
+    private static async Task<(bool Succeeded, long? Value)> TryIncrementNonRelationalAsync(
+        DbContext db,
+        SequenceCounterKey key,
+        long? maxValue,
+        CancellationToken ct)
+    {
+        var set = db.Set<SequenceCounterRow>();
+        var scopeKey = EfCoreRelationalSqlHelper.NormalizeScopeKey(key.Scope);
+        var periodKey = EfCoreRelationalSqlHelper.NormalizePeriodKey(key.Period);
+        var name = key.Name;
 
         var row = await set.FirstOrDefaultAsync(
-            r => (scope == null ? r.Scope == null : r.Scope == scope)
-              && r.Name == name
-              && (period == null ? r.Period == null : r.Period == period),
+            r => r.ScopeKey == scopeKey && r.Name == name && r.PeriodKey == periodKey,
             ct).ConfigureAwait(false);
 
         if (row is not null)
@@ -67,19 +146,13 @@ public sealed class EfCoreSequenceCounterRepository<TDbContext> : CasSequenceCou
 
         var newRow = new SequenceCounterRow
         {
-            Scope = scope,
+            ScopeKey = scopeKey,
+            PeriodKey = periodKey,
+            Scope = key.Scope,
             Name = name,
-            Period = period,
-            Value = 1,
+            Period = key.Period,
+            Value = 1L,
         };
-
-        var tx = db.Database.CurrentTransaction;
-        string? savepointName = null;
-        if (tx is not null && tx.SupportsSavepoints)
-        {
-            savepointName = $"seq_cnt_{Guid.NewGuid():N}";
-            await tx.CreateSavepointAsync(savepointName, ct).ConfigureAwait(false);
-        }
 
         set.Add(newRow);
         try
@@ -89,11 +162,6 @@ public sealed class EfCoreSequenceCounterRepository<TDbContext> : CasSequenceCou
         }
         catch (DbUpdateException)
         {
-            if (savepointName is not null && tx is not null)
-            {
-                await tx.RollbackToSavepointAsync(savepointName, ct).ConfigureAwait(false);
-            }
-
             db.Entry(newRow).State = EntityState.Detached;
             return (false, null);
         }

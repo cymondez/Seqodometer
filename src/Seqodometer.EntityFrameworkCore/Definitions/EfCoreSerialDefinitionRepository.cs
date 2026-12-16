@@ -1,10 +1,11 @@
+using System.Data.Common;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Seqodometer;
 
-/// <summary>基於 EF Core 的發號機定義倉儲實作。</summary>
+/// <summary>基於 EF Core 的發號機定義倉儲實作（採無追蹤直接寫入／更新，不干擾共用 <see cref="DbContext"/> 交易內其他實體）。</summary>
 /// <typeparam name="TDbContext">包含 Seqodometer 資料表映射的 <see cref="DbContext"/> 型別。</typeparam>
 public sealed class EfCoreSerialDefinitionRepository<TDbContext> : ISerialDefinitionRepository
     where TDbContext : DbContext
@@ -34,11 +35,10 @@ public sealed class EfCoreSerialDefinitionRepository<TDbContext> : ISerialDefini
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
 
         var db = await _accessor.GetDbContextAsync(SeqodometerDbKind.Definition, ct).ConfigureAwait(false);
+        var scopeKey = EfCoreRelationalSqlHelper.NormalizeScopeKey(scope);
         var row = await db.Set<SerialDefinitionRow>()
             .AsNoTracking()
-            .FirstOrDefaultAsync(
-                r => (scope == null ? r.Scope == null : r.Scope == scope) && r.Name == name,
-                ct)
+            .FirstOrDefaultAsync(r => r.ScopeKey == scopeKey && r.Name == name, ct)
             .ConfigureAwait(false);
 
         return row is null ? null : Deserialize(row);
@@ -48,9 +48,10 @@ public sealed class EfCoreSerialDefinitionRepository<TDbContext> : ISerialDefini
     public async Task<IReadOnlyList<SerialDefinition>> GetListAsync(string? scope = null, CancellationToken ct = default)
     {
         var db = await _accessor.GetDbContextAsync(SeqodometerDbKind.Definition, ct).ConfigureAwait(false);
+        var scopeKey = EfCoreRelationalSqlHelper.NormalizeScopeKey(scope);
         var rows = await db.Set<SerialDefinitionRow>()
             .AsNoTracking()
-            .Where(r => scope == null ? r.Scope == null : r.Scope == scope)
+            .Where(r => r.ScopeKey == scopeKey)
             .OrderBy(static r => r.Name)
             .ToListAsync(ct)
             .ConfigureAwait(false);
@@ -65,32 +66,32 @@ public sealed class EfCoreSerialDefinitionRepository<TDbContext> : ISerialDefini
         ArgumentException.ThrowIfNullOrWhiteSpace(definition.Name);
 
         var db = await _accessor.GetDbContextAsync(SeqodometerDbKind.Definition, ct).ConfigureAwait(false);
-        var set = db.Set<SerialDefinitionRow>();
+        var scopeKey = EfCoreRelationalSqlHelper.NormalizeScopeKey(scope);
         var name = definition.Name;
         var json = JsonSerializer.Serialize(definition, SerialJson.Options);
         var now = _timeProvider.GetUtcNow();
 
+        if (!db.Database.IsRelational())
+        {
+            await SaveNonRelationalAsync(db, scopeKey, scope, name, json, now, ct).ConfigureAwait(false);
+            return;
+        }
+
+        var set = db.Set<SerialDefinitionRow>();
         for (var attempt = 0; attempt < 2; attempt++)
         {
-            var existing = await set.FirstOrDefaultAsync(
-                r => (scope == null ? r.Scope == null : r.Scope == scope) && r.Name == name,
-                ct).ConfigureAwait(false);
+            var updated = await set
+                .Where(r => r.ScopeKey == scopeKey && r.Name == name)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(static r => r.PayloadJson, json)
+                    .SetProperty(static r => r.UpdatedAtUtc, now),
+                    ct)
+                .ConfigureAwait(false);
 
-            if (existing is not null)
+            if (updated > 0)
             {
-                existing.PayloadJson = json;
-                existing.UpdatedAtUtc = now;
-                await db.SaveChangesAsync(ct).ConfigureAwait(false);
                 return;
             }
-
-            var newRow = new SerialDefinitionRow
-            {
-                Scope = scope,
-                Name = name,
-                PayloadJson = json,
-                UpdatedAtUtc = now,
-            };
 
             var tx = db.Database.CurrentTransaction;
             string? savepointName = null;
@@ -100,20 +101,33 @@ public sealed class EfCoreSerialDefinitionRepository<TDbContext> : ISerialDefini
                 await tx.CreateSavepointAsync(savepointName, ct).ConfigureAwait(false);
             }
 
-            set.Add(newRow);
             try
             {
-                await db.SaveChangesAsync(ct).ConfigureAwait(false);
+                await EfCoreRelationalSqlHelper.ExecuteInsertAsync(
+                    db,
+                    typeof(SerialDefinitionRow),
+                    [
+                        (nameof(SerialDefinitionRow.ScopeKey), scopeKey),
+                        (nameof(SerialDefinitionRow.Scope), scope),
+                        (nameof(SerialDefinitionRow.Name), name),
+                        (nameof(SerialDefinitionRow.PayloadJson), json),
+                        (nameof(SerialDefinitionRow.UpdatedAtUtc), now),
+                    ],
+                    ct).ConfigureAwait(false);
+
+                if (savepointName is not null && tx is not null)
+                {
+                    await tx.ReleaseSavepointAsync(savepointName, ct).ConfigureAwait(false);
+                }
+
                 return;
             }
-            catch (DbUpdateException) when (attempt == 0)
+            catch (DbException ex) when (attempt == 0 && EfCoreRelationalSqlHelper.IsUniqueConstraintViolation(ex))
             {
                 if (savepointName is not null && tx is not null)
                 {
                     await tx.RollbackToSavepointAsync(savepointName, ct).ConfigureAwait(false);
                 }
-
-                db.Entry(newRow).State = EntityState.Detached;
             }
         }
     }
@@ -124,20 +138,59 @@ public sealed class EfCoreSerialDefinitionRepository<TDbContext> : ISerialDefini
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
 
         var db = await _accessor.GetDbContextAsync(SeqodometerDbKind.Definition, ct).ConfigureAwait(false);
+        var scopeKey = EfCoreRelationalSqlHelper.NormalizeScopeKey(scope);
         var set = db.Set<SerialDefinitionRow>();
 
-        var existing = await set.FirstOrDefaultAsync(
-            r => (scope == null ? r.Scope == null : r.Scope == scope) && r.Name == name,
-            ct).ConfigureAwait(false);
-
-        if (existing is null)
+        if (!db.Database.IsRelational())
         {
-            return false;
+            var existing = await set.FirstOrDefaultAsync(r => r.ScopeKey == scopeKey && r.Name == name, ct).ConfigureAwait(false);
+            if (existing is null)
+            {
+                return false;
+            }
+
+            set.Remove(existing);
+            await db.SaveChangesAsync(ct).ConfigureAwait(false);
+            return true;
         }
 
-        set.Remove(existing);
+        var deleted = await set
+            .Where(r => r.ScopeKey == scopeKey && r.Name == name)
+            .ExecuteDeleteAsync(ct)
+            .ConfigureAwait(false);
+
+        return deleted > 0;
+    }
+
+    private static async Task SaveNonRelationalAsync(
+        DbContext db,
+        string scopeKey,
+        string? scope,
+        string name,
+        string json,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        var set = db.Set<SerialDefinitionRow>();
+        var existing = await set.FirstOrDefaultAsync(r => r.ScopeKey == scopeKey && r.Name == name, ct).ConfigureAwait(false);
+        if (existing is not null)
+        {
+            existing.PayloadJson = json;
+            existing.UpdatedAtUtc = now;
+        }
+        else
+        {
+            set.Add(new SerialDefinitionRow
+            {
+                ScopeKey = scopeKey,
+                Scope = scope,
+                Name = name,
+                PayloadJson = json,
+                UpdatedAtUtc = now,
+            });
+        }
+
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
-        return true;
     }
 
     private static SerialDefinition Deserialize(SerialDefinitionRow row)
