@@ -1,0 +1,186 @@
+@model WorkOrderPageViewModel
+@{
+    ViewData["Title"] = "工單取號示範";
+}
+
+<div class="breadcrumb">業務操作 / 工單與交易取號</div>
+
+<div class="page-header">
+    <h1>工單取號示範</h1>
+</div>
+
+<div class="card" style="padding: 14px 20px;">
+    <form asp-action="SetDemoDate" method="post" class="toolbar" style="margin-bottom: 0; justify-content: space-between;">
+        <div>
+            <strong>示範日期（ISerialClock）：</strong>
+            <span class="mono">@Model.EffectiveClockDisplay</span>
+            @if (!string.IsNullOrWhiteSpace(Model.ActiveDemoDate))
+            {
+                <span class="badge badge-overridden" style="margin-left: 6px;">手動模擬日期</span>
+            }
+            else
+            {
+                <span class="badge badge-own" style="margin-left: 6px;">系統即時</span>
+            }
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+            <input type="date" name="demoDate" value="@Model.ActiveDemoDate" class="form-control" style="width: 155px;" />
+            <button type="submit" class="btn btn-sm btn-primary">套用日期</button>
+            <button type="submit" name="quickDate" value="2026-11-06" class="btn btn-sm">2026-11-06</button>
+            <button type="submit" name="quickDate" value="2026-11-07" class="btn btn-sm">2026-11-07（跨日）</button>
+            <button type="submit" name="quickDate" value="__clear" class="btn btn-sm">回復系統時間</button>
+        </div>
+    </form>
+</div>
+
+<div class="grid-2">
+    <div class="card">
+        <h2 style="margin-top: 0; font-size: 1.2rem;">新增工單（於單據交易內正式取號）</h2>
+
+        @if (!string.IsNullOrWhiteSpace(Model.SuccessMessage))
+        {
+            <div class="alert alert-success">
+                <strong>@Model.SuccessMessage</strong>
+            </div>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(Model.ErrorTitle))
+        {
+            <div class="alert alert-danger">
+                <strong>@Model.ErrorTitle</strong>
+                @if (!string.IsNullOrWhiteSpace(Model.ErrorDetail))
+                {
+                    <div style="margin-top: 4px; font-size: 0.88rem;">@Model.ErrorDetail</div>
+                }
+            </div>
+            <div class="sample-box" style="margin-bottom: 16px;">
+                <strong>你填寫的資料已保留</strong>
+                <div style="font-size: 0.88rem; color: #334e68; margin-top: 4px;">
+                    發號機：<span class="mono">@Model.Form.DispenserName</span> · 廠別：<span class="mono">@Model.Form.PlantKey</span> · 機器：<span class="mono">@Model.Form.MachineKey</span>
+                </div>
+                @if (Model.ErrorSuggestions.Count > 0)
+                {
+                    <ul style="margin: 8px 0 0; padding-left: 18px; font-size: 0.88rem;">
+                        @foreach (var tip in Model.ErrorSuggestions)
+                        {
+                            <li>@tip</li>
+                        }
+                    </ul>
+                }
+            </div>
+        }
+
+        <form asp-action="Create" method="post">
+            <div class="form-group">
+                <label>工單編號</label>
+                <input type="text" class="form-control mono" readonly
+                       value="@(Model.CreatedOrderNo ?? "待儲存後產生")" />
+                <div class="help-text">儲存工單時系統才於同一個資料庫交易中取號，交易失敗將一併收回計數。</div>
+            </div>
+
+            <div class="form-group">
+                <label for="DispenserName">套用發號機規則</label>
+                <input id="DispenserName" name="DispenserName" list="dispenserOptions" value="@Model.Form.DispenserName" class="form-control mono" />
+                <datalist id="dispenserOptions">
+                    <option value="work-order">work-order（演練目標）</option>
+                    @foreach (var d in Model.AvailableDispensers)
+                    {
+                        <option value="@d.Definition.Name">@d.Definition.Name（@(d.Definition.DisplayName ?? d.Definition.Name)）</option>
+                    }
+                </datalist>
+                <div class="help-text">
+                    預設套用 <span class="mono">work-order</span>；若尚未建立，請先至 <a asp-controller="Dispensers" asp-action="Create">發號機管理</a> 新增或改選其他規則。
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label for="PlantKey">廠別（plant）</label>
+                    <select id="PlantKey" name="PlantKey" class="form-control">
+                        @foreach (var p in Model.Plants)
+                        {
+                            <option value="@p.Key" selected="@(Model.Form.PlantKey == p.Key)">@p.DisplayName / @p.Text</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label for="MachineKey">機器（machine）</label>
+                    <select id="MachineKey" name="MachineKey" class="form-control">
+                        @foreach (var m in Model.Machines)
+                        {
+                            <option value="@m.Key" selected="@(Model.Form.MachineKey == m.Key)">@m.DisplayName / @m.Text</option>
+                        }
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="Description">工單內容</label>
+                <input id="Description" name="Description" value="@Model.Form.Description" class="form-control" />
+            </div>
+
+            <div class="form-group">
+                <label style="display: flex; align-items: center; gap: 8px; font-weight: 500; cursor: pointer;">
+                    <input type="checkbox" name="SimulateFailure" value="true" checked="@Model.Form.SimulateFailure" />
+                    <span>模擬寫入失敗（測試外層資料庫交易回滾自動收回號碼）</span>
+                </label>
+            </div>
+
+            <div class="actions-bar">
+                <a class="btn" asp-controller="Dispensers" asp-action="Index">回到發號機管理</a>
+                <button type="submit" class="btn btn-primary">儲存工單</button>
+            </div>
+        </form>
+    </div>
+
+    <div>
+        <div class="card">
+            <h2 style="margin-top: 0; font-size: 1.12rem;">已建立工單（最近 20 筆）</h2>
+            @if (Model.Orders.Count == 0)
+            {
+                <div class="help-text">尚未建立任何工單。請先於左側表單按下「儲存工單」。</div>
+            }
+            else
+            {
+                <table class="table" style="font-size: 0.86rem;">
+                    <thead>
+                        <tr>
+                            <th>工單編號</th>
+                            <th>發號機</th>
+                            <th>廠別 / 機器</th>
+                            <th>內容</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var wo in Model.Orders)
+                        {
+                            <tr>
+                                <td class="mono" style="font-weight: 700; color: var(--teal);">@wo.OrderNo</td>
+                                <td class="mono">@wo.DispenserName</td>
+                                <td class="mono">@wo.PlantKey / @wo.MachineKey</td>
+                                <td>@wo.Description</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+
+        <div class="card">
+            <h3 style="margin-top: 0; font-size: 1.05rem;">雙軌補充：靜態樣板流水號（<span class="mono">ISequenceCodeGenerator</span>）</h3>
+            <p class="help-text" style="margin-bottom: 12px;">
+                針對無須管理介面編排的固定格式（如會員編碼 <span class="mono">M-{yyyy}-{seq:4}</span>），可直接使用宣告式靜態樣板介面。
+            </p>
+            @if (!string.IsNullOrWhiteSpace(Model.StaticMemberCode))
+            {
+                <div class="alert alert-success mono" style="margin-bottom: 12px;">
+                    最新取得會員號：<strong>@Model.StaticMemberCode</strong>
+                </div>
+            }
+            <form asp-action="NextStaticCode" method="post">
+                <button type="submit" class="btn btn-sm btn-primary">產生下一組會員號 (member)</button>
+            </form>
+        </div>
+    </div>
+</div>

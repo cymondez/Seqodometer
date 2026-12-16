@@ -1,0 +1,388 @@
+@using System.Text.Json
+@model DispenserWizardViewModel
+@{
+    ViewData["Title"] = Model.PageTitle;
+    var badgeClass = Model.Mode == "override" ? "badge-overridden" : "badge-own";
+    var seedJson = JsonSerializer.Serialize(new
+    {
+        mode = Model.Mode,
+        definition = Model.InitialDefinition,
+        originalName = Model.Mode == "create" ? null : Model.InitialDefinition.Name,
+    }, SerialJson.Options);
+}
+
+<div class="breadcrumb">系統管理 / <a asp-action="Index">流水號發號機</a> / @Model.PageTitle</div>
+
+<div class="page-header">
+    <h1>@Model.PageTitle</h1>
+    @if (!string.IsNullOrWhiteSpace(Model.OriginLabel))
+    {
+        <span class="badge @badgeClass">@Model.OriginLabel</span>
+    }
+</div>
+
+<div class="stepper" role="tablist" aria-label="設定步驟">
+    <button type="button" class="step-pill active" data-step="1">1 基本資料</button>
+    <button type="button" class="step-pill" data-step="2">2 格式編排</button>
+    <button type="button" class="step-pill" data-step="3">3 計數規則</button>
+    <button type="button" class="step-pill" data-step="4">4 驗證與儲存</button>
+</div>
+
+<!-- Step 1: 基本資料 (UI-02) -->
+<section id="stepPanel1" class="card">
+    <div class="grid-2" style="align-items: start;">
+        <div>
+            <div class="form-group">
+                <label for="wizName">識別碼 *</label>
+                <input id="wizName" class="form-control mono" maxlength="64"
+                       placeholder="例如 work-order"
+                       @(Model.Mode != "create" ? "readonly" : null) />
+                <div class="help-text">英數、底線或連字號，1–64 字元；@(Model.Mode == "create" ? "建議建立後即維持不變。" : "已鎖定識別碼，無法變更。")</div>
+                <div id="wizNameAlert" class="alert alert-warning hidden" style="margin-top: 8px; margin-bottom: 0;"></div>
+            </div>
+
+            <div class="form-group">
+                <label for="wizDisplayName">顯示名稱</label>
+                <input id="wizDisplayName" class="form-control" maxlength="128" placeholder="例如 工單" />
+                <div class="help-text">最多 128 字元，未填時顯示識別碼。</div>
+            </div>
+        </div>
+
+        <div class="sample-box">
+            <span class="badge @badgeClass">@(Model.Mode == "override" ? "資料庫覆寫預設" : "資料庫儲存設定")</span>
+            <p style="margin: 10px 0 6px; font-size: 0.9rem; color: #334e68;">
+                儲存後此規則將寫入資料庫並立即生效。目前內容尚未寫入，於各步驟之間切換皆會完整保留輸入。
+            </p>
+            @if (Model.Mode == "create")
+            {
+                <div style="margin-top: 12px; font-size: 0.85rem; color: var(--muted);">
+                    想快速體驗簡報第 22 頁完整演練？可自行輸入 <span class="mono">work-order</span> 並逐段加入片段，或點下方先填入預設草案再調整。
+                </div>
+                <button type="button" id="loadSamplePresetBtn" class="btn btn-sm" style="margin-top: 8px;">載入「工單 (work-order)」演練範例</button>
+            }
+        </div>
+    </div>
+
+    <div class="actions-bar">
+        <button type="button" class="btn js-leave-wizard">取消</button>
+        <button type="button" class="btn btn-primary" id="toStep2Btn">下一步：格式編排</button>
+    </div>
+</section>
+
+<!-- Step 2: 格式編排 (UI-03, UI-04, UI-05, UI-07) -->
+<section id="stepPanel2" class="card hidden">
+    <div class="toolbar">
+        <strong style="margin-right: 4px;">+ 新增片段：</strong>
+        <button type="button" class="btn btn-sm" data-add-seg="literal">固定文字</button>
+        <button type="button" class="btn btn-sm" data-add-seg="date">日期</button>
+        <button type="button" class="btn btn-sm" data-add-seg="field">欄位（值來源）</button>
+        <button type="button" class="btn btn-sm" data-add-seg="disk">計數盤</button>
+    </div>
+
+    <div class="grid-wizard">
+        <div>
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th style="width: 58px;">順序</th>
+                        <th style="width: 96px;">種類</th>
+                        <th>內容</th>
+                        <th style="width: 190px;">調整</th>
+                    </tr>
+                </thead>
+                <tbody id="segmentTableBody"></tbody>
+            </table>
+
+            <div class="help-text" style="margin-top: 10px;">
+                畫面摘要可將相鄰數字盤顯示成位數（例如 3 位數字），儲存時仍完整保留每一個計數盤。<br />
+                目前結構摘要：<strong id="step2SummaryText" style="color: var(--text);">—</strong>
+            </div>
+        </div>
+
+        <div id="segmentDrawer" class="drawer-panel">
+            <!-- Idle illustration preview -->
+            <div id="drawerPreview">
+                <div style="font-size: 0.88rem; color: var(--muted); font-weight: 600;">樣式示意（不消耗號碼）</div>
+                <div id="sketchSummary" style="color: var(--teal); font-weight: 600; margin-top: 4px;">—</div>
+                <div id="sketchCode" class="sample-code-hero">—</div>
+                <div class="help-text">點選左側任一片段「編輯」，或按上方「+ 新增片段」開啟設定抽屜。</div>
+            </div>
+
+            <!-- Literal editor -->
+            <div id="drawerLiteral" class="hidden">
+                <h3 style="margin-top: 0;">固定文字片段</h3>
+                <div class="form-group">
+                    <label for="litTextInput">文字內容</label>
+                    <input id="litTextInput" class="form-control mono" placeholder="例如 - 或 WO-" />
+                    <div class="help-text">原樣輸出於單號中（分隔符號亦視為固定文字片段）。</div>
+                </div>
+                <div class="actions-bar">
+                    <button type="button" class="btn btn-sm js-drawer-cancel">取消</button>
+                    <button type="button" class="btn btn-sm btn-primary" id="applyLiteralBtn">套用片段</button>
+                </div>
+            </div>
+
+            <!-- Date editor -->
+            <div id="drawerDate" class="hidden">
+                <h3 style="margin-top: 0;">日期片段</h3>
+                <div class="form-group">
+                    <label for="datePresetSelect">常用日期格式</label>
+                    <select id="datePresetSelect" class="form-control">
+                        <option value="yyyyMMdd">年月日（yyyyMMdd）</option>
+                        <option value="yyyyMM">年月（yyyyMM）</option>
+                        <option value="yyyy">西曆年（yyyy）</option>
+                        <option value="yyMM">兩位年月（yyMM）</option>
+                        <option value="_custom">自訂格式...</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="dateFormatInput">自訂格式（進階）</label>
+                    <input id="dateFormatInput" class="form-control mono" placeholder="例如 yyyyMMdd" />
+                    <div class="help-text">日期輸出依 <span class="mono">ISerialClock</span> 單次時間快照決定。</div>
+                </div>
+                <div class="actions-bar">
+                    <button type="button" class="btn btn-sm js-drawer-cancel">取消</button>
+                    <button type="button" class="btn btn-sm btn-primary" id="applyDateBtn">套用片段</button>
+                </div>
+            </div>
+
+            <!-- Field editor (UI-05) -->
+            <div id="drawerField" class="hidden">
+                <h3 style="margin-top: 0;">欄位片段：挑選系統值來源</h3>
+                <div class="help-text" style="margin-bottom: 8px;">只能選用系統已註冊的值來源（情境值或代碼表）。</div>
+                <table class="table" style="font-size: 0.84rem; margin-bottom: 12px;">
+                    <thead>
+                        <tr>
+                            <th>值來源</th>
+                            <th>種類</th>
+                            <th>可列舉</th>
+                        </tr>
+                    </thead>
+                    <tbody id="valueSourceTableBody"></tbody>
+                </table>
+
+                <div id="valueSourceDetailBox" class="card hidden" style="padding: 12px; margin-bottom: 12px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                        <strong id="selectedSourceTitle">—</strong>
+                        <span id="selectedSourceKind" class="badge badge-inherited">—</span>
+                    </div>
+
+                    <div id="listableValuesSection" class="hidden">
+                        <div class="toolbar" style="margin-bottom: 8px;">
+                            <input id="valueSearchInput" class="form-control" style="flex: 1;" placeholder="搜尋合法值（例如 M0）..." />
+                            <button type="button" class="btn btn-sm" id="valueSearchBtn">查詢</button>
+                        </div>
+                        <table class="table" style="font-size: 0.82rem;">
+                            <thead>
+                                <tr>
+                                    <th>顯示碼</th>
+                                    <th>識別鍵</th>
+                                    <th>名稱</th>
+                                </tr>
+                            </thead>
+                            <tbody id="valueItemsTableBody"></tbody>
+                        </table>
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-size: 0.82rem;">
+                            <span id="valuePageInfo">第 1 頁</span>
+                            <div style="display: flex; gap: 6px;">
+                                <button type="button" class="btn btn-sm" id="valuePrevBtn">上一頁</button>
+                                <button type="button" class="btn btn-sm" id="valueNextBtn">下一頁</button>
+                            </div>
+                        </div>
+                        <div class="help-text" style="margin-top: 6px;">欄位引用值來源，不會把本次查看的值固定寫入格式。</div>
+                    </div>
+
+                    <div id="nonListableNotice" class="alert alert-info hidden" style="margin-bottom: 0; font-size: 0.84rem;">
+                        此來源為系統執行期動態提供，無法預先列出清單；正式取號時由系統帶入實際值。
+                    </div>
+                </div>
+
+                <div class="actions-bar">
+                    <button type="button" class="btn btn-sm js-drawer-cancel">取消</button>
+                    <button type="button" class="btn btn-sm btn-primary" id="applyFieldBtn" disabled>加入此欄位</button>
+                </div>
+            </div>
+
+            <!-- Disk editor (UI-03 & UI-07) -->
+            <div id="drawerDisk" class="hidden">
+                <h3 style="margin-top: 0;">計數盤設定</h3>
+                <div class="form-group">
+                    <label for="diskKindSelect">計數盤種類</label>
+                    <select id="diskKindSelect" class="form-control">
+                        <option value="digit">數字盤（0–9）</option>
+                        <option value="alpha">英文盤（A–Z）</option>
+                        <option value="custom">自訂符號（依順序進位）</option>
+                    </select>
+                </div>
+
+                <div id="diskDigitCountGroup" class="form-group">
+                    <label for="diskRepeatInput">連續加入盤數（位數）</label>
+                    <select id="diskRepeatInput" class="form-control">
+                        <option value="1">1 位</option>
+                        <option value="2">2 位</option>
+                        <option value="3">3 位</option>
+                        <option value="4">4 位</option>
+                        <option value="5">5 位</option>
+                    </select>
+                    <div class="help-text">儲存時每個位置皆保留為獨立的數字計數盤。</div>
+                </div>
+
+                <div id="diskCustomSection" class="hidden">
+                    <label style="display: block; font-size: 0.86rem; font-weight: 600; margin-bottom: 6px;">符號順序表（支援多字元符號）</label>
+                    <table class="table" style="font-size: 0.82rem; margin-bottom: 8px;">
+                        <thead>
+                            <tr>
+                                <th style="width: 46px;">順序</th>
+                                <th>符號</th>
+                                <th style="width: 140px;">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="customSymbolsBody"></tbody>
+                    </table>
+                    <button type="button" class="btn btn-sm" id="addCustomSymbolBtn">+ 新增符號</button>
+
+                    <div class="sample-box" style="margin-top: 10px; padding: 10px 12px;">
+                        <div style="font-size: 0.8rem; color: var(--muted);">套用示例</div>
+                        <div id="customDiskExample" class="mono" style="color: var(--teal); font-weight: 600; font-size: 0.88rem;"></div>
+                    </div>
+                </div>
+
+                <div class="actions-bar">
+                    <button type="button" class="btn btn-sm js-drawer-cancel">取消</button>
+                    <button type="button" class="btn btn-sm btn-primary" id="applyDiskBtn">套用計數盤</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="actions-bar">
+        <button type="button" class="btn" id="backToStep1Btn">上一步</button>
+        <button type="button" class="btn btn-primary" id="toStep3Btn">下一步：計數規則</button>
+    </div>
+</section>
+
+<!-- Step 3: 計數規則 (UI-06) -->
+<section id="stepPanel3" class="card hidden">
+    <div class="form-row">
+        <div class="form-group">
+            <label for="wizPeriod">重編期間</label>
+            <select id="wizPeriod" class="form-control">
+                <option value="">自動判定（依日期最細單位）</option>
+                <option value="none">不重編（累計）</option>
+                <option value="year">每年重編</option>
+                <option value="month">每月重編</option>
+                <option value="day">每日重編</option>
+            </select>
+            <div class="help-text">保留自動判定，或選擇比顯示日期更粗的重編期間（嚴禁比日期更細）。</div>
+        </div>
+
+        <div class="form-group">
+            <label for="wizStart">計數起始值</label>
+            <input id="wizStart" class="form-control mono" placeholder="例如 A001（留空從第 1 號開始）" />
+            <div class="help-text">只填寫「計數盤」組成的值，不含日期、欄位或固定文字。</div>
+        </div>
+    </div>
+
+    <div class="form-group">
+        <label>哪些欄位要各自計數？（分開計數 <span class="mono">InKey</span>）</label>
+        <div id="splitFieldsContainer" style="display: flex; flex-direction: column; gap: 8px; padding: 8px 0;"></div>
+    </div>
+
+    <div id="ruleSummaryBanner" class="alert alert-success" style="margin-bottom: 0;">
+        正在計算計數規則摘要...
+    </div>
+
+    <div class="actions-bar">
+        <button type="button" class="btn" id="backToStep2Btn">上一步</button>
+        <button type="button" class="btn btn-primary" id="toStep4Btn">下一步：驗證預覽</button>
+    </div>
+</section>
+
+<!-- Step 4: 驗證與儲存 (UI-08, UI-09, UI-10, UI-12) -->
+<section id="stepPanel4" class="card hidden">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+        <div id="validationStatusBadge"></div>
+        <button type="button" class="btn" id="revalidateBtn">驗證與預覽</button>
+    </div>
+
+    <!-- Validation failure panel (UI-09) -->
+    <div id="validationErrorPanel" class="hidden">
+        <div class="alert alert-danger">
+            <strong id="validationErrorCountTitle">發現錯誤，請修正後再驗證</strong>
+            <ul id="validationErrorList" style="margin: 8px 0 0; padding-left: 20px;"></ul>
+        </div>
+
+        <div id="inlineFixesContainer" class="form-row"></div>
+    </div>
+
+    <!-- Validation success panel (UI-08) -->
+    <div id="validationSuccessPanel" class="hidden">
+        <div class="sample-box">
+            <div style="font-size: 0.88rem; color: var(--muted); font-weight: 600;">起始樣式範例</div>
+            <div id="sampleListContainer"></div>
+            <div id="capacitySummaryText" style="margin-top: 10px; font-weight: 600; color: var(--navy);"></div>
+            <div class="help-text" style="margin-top: 6px;">
+                這是從起始值產生的樣式範例。情境欄位以名稱代替（代碼表取第一個成員），預覽不消耗正式號碼。
+            </div>
+        </div>
+    </div>
+
+    <!-- Impact comparison table on Edit / Override (UI-12) -->
+    <div id="impactPanel" class="hidden" style="margin-top: 18px;">
+        <h3 style="margin: 0 0 10px; font-size: 1.05rem;">修改影響確認</h3>
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>項目</th>
+                    <th>原設定</th>
+                    <th>修改後</th>
+                </tr>
+            </thead>
+            <tbody id="impactTableBody"></tbody>
+        </table>
+        <div id="impactSwitchWarning" class="alert alert-warning hidden" style="margin-top: 12px;">
+            <strong>本次修改會切換計數序列：</strong>新結構首次使用時將從新起始值開始（切回原結構可接續舊計數；跨格式重複仍由業務單據唯一限制把關）。
+            <div style="margin-top: 10px;">
+                <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600;">
+                    <input type="checkbox" id="impactConfirmCheckbox" />
+                    <span>我已確認編號格式與既有單據的相容性</span>
+                </label>
+            </div>
+        </div>
+    </div>
+
+    <div class="actions-bar">
+        <button type="button" class="btn" id="backToStep3Btn">上一步</button>
+        <button type="button" class="btn btn-primary" id="openSaveConfirmBtn" disabled>儲存發號機</button>
+    </div>
+</section>
+
+<!-- Save Confirm Modal (UI-10) -->
+<div id="saveConfirmModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal">
+        <h3>儲存這台發號機？</h3>
+        <div id="saveConfirmSummary" style="color: #334e68; font-size: 0.94rem; margin-bottom: 18px; line-height: 1.7;"></div>
+        <div class="actions-bar">
+            <button type="button" class="btn" id="cancelSaveBtn">返回檢查</button>
+            <button type="button" class="btn btn-primary" id="confirmSaveBtn">確認儲存</button>
+        </div>
+    </div>
+</div>
+
+<!-- Unsaved Leave Confirm Modal (UI-17) -->
+<div id="leaveConfirmModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal">
+        <h3>變更尚未儲存</h3>
+        <p style="color: #334e68; margin-bottom: 18px;">目前編輯的發號機內容尚未儲存，離開後將遺失本次編輯內容。</p>
+        <div class="actions-bar">
+            <button type="button" class="btn btn-primary" id="continueEditingBtn">繼續編輯</button>
+            <button type="button" class="btn btn-danger" id="discardChangesBtn">放棄變更</button>
+        </div>
+    </div>
+</div>
+
+<script id="wizardSeedData" type="application/json">@Html.Raw(seedJson)</script>
+
+@section Scripts {
+    <script src="~/js/dispenser-wizard.js" asp-append-version="true"></script>
+}

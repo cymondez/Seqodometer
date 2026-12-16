@@ -1,0 +1,186 @@
+@model DispenserIndexViewModel
+@{
+    ViewData["Title"] = "流水號發號機";
+    var hasFilter = !string.IsNullOrWhiteSpace(Model.Keyword) || !string.IsNullOrWhiteSpace(Model.OriginFilter);
+}
+
+<div class="breadcrumb">系統管理 / 流水號發號機</div>
+
+<div class="page-header">
+    <h1>流水號發號機</h1>
+    <a class="btn btn-primary" asp-action="Create">+ 新增發號機</a>
+</div>
+
+<div id="listToast" class="alert alert-success hidden"></div>
+
+<div class="card">
+    <form method="get" asp-action="Index" class="form-row" style="align-items: end; margin-bottom: 16px;">
+        <div class="form-group" style="margin-bottom: 0;">
+            <label for="keyword">名稱或識別碼</label>
+            <input id="keyword" name="keyword" value="@Model.Keyword" class="form-control" placeholder="搜尋發號機名稱或識別碼..." />
+        </div>
+        <div class="form-group" style="margin-bottom: 0; max-width: 240px;">
+            <label for="origin">來源</label>
+            <select id="origin" name="origin" class="form-control">
+                <option value="">全部來源</option>
+                <option value="Own" selected="@(Model.OriginFilter == "Own")">自訂建立</option>
+                <option value="Inherited" selected="@(Model.OriginFilter == "Inherited")">系統預設</option>
+                <option value="Overridden" selected="@(Model.OriginFilter == "Overridden")">已覆寫預設</option>
+            </select>
+        </div>
+        <div style="display: flex; gap: 8px;">
+            <button type="submit" class="btn btn-primary">搜尋</button>
+            @if (hasFilter)
+            {
+                <a class="btn" asp-action="Index">清除篩選</a>
+            }
+        </div>
+    </form>
+
+    @if (Model.Items.Count == 0)
+    {
+        <div class="alert alert-info" style="display: flex; justify-content: space-between; align-items: center;">
+            @if (hasFilter)
+            {
+                <span>沒有符合條件的發號機。</span>
+                <a class="btn btn-sm" asp-action="Index">清除篩選</a>
+            }
+            else
+            {
+                <span>尚未建立發號機設定。</span>
+                <a class="btn btn-sm btn-primary" asp-action="Create">+ 新增發號機</a>
+            }
+        </div>
+    }
+    else
+    {
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>名稱 / 識別碼</th>
+                    <th>來源</th>
+                    <th>重編期間</th>
+                    <th>格式摘要</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in Model.Items)
+                {
+                    var badgeClass = item.Origin switch
+                    {
+                        SerialDispenserOrigin.Own => "badge-own",
+                        SerialDispenserOrigin.Inherited => "badge-inherited",
+                        SerialDispenserOrigin.Overridden => "badge-overridden",
+                        _ => "badge-inherited",
+                    };
+                    <tr>
+                        <td>
+                            <strong>@item.DisplayName</strong>
+                            <span class="muted" style="color: var(--muted);">/ <span class="mono">@item.Name</span></span>
+                        </td>
+                        <td><span class="badge @badgeClass">@item.OriginLabel</span></td>
+                        <td>@item.PeriodLabel</td>
+                        <td style="color: var(--muted); font-size: 0.88rem;">@item.FormatSummary</td>
+                        <td>
+                            <a class="btn-link" asp-action="Details" asp-route-name="@item.Name">檢視</a>
+                            @if (item.Origin == SerialDispenserOrigin.Inherited)
+                            {
+                                <a class="btn-link" asp-action="Override" asp-route-name="@item.Name">建立覆寫</a>
+                            }
+                            else if (item.Origin == SerialDispenserOrigin.Own)
+                            {
+                                <a class="btn-link" asp-action="Edit" asp-route-name="@item.Name">編輯</a>
+                                <button type="button" class="btn-link danger js-delete-btn"
+                                        data-name="@item.Name"
+                                        data-display="@item.DisplayName"
+                                        data-origin="Own">刪除</button>
+                            }
+                            else
+                            {
+                                <a class="btn-link" asp-action="Edit" asp-route-name="@item.Name">編輯</a>
+                                <button type="button" class="btn-link danger js-delete-btn"
+                                        data-name="@item.Name"
+                                        data-display="@item.DisplayName"
+                                        data-origin="Overridden">還原預設</button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+
+    <div class="alert alert-info" style="margin-top: 16px; margin-bottom: 0;">
+        共 @Model.TotalCount 台。來源決定可用操作，清單顯示目前生效的定義（不顯示「下一號」或即時使用量）。
+    </div>
+</div>
+
+<div id="confirmDeleteModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal">
+        <h3 id="confirmDeleteTitle">確認操作</h3>
+        <p id="confirmDeleteBody" style="color: #334e68; margin-bottom: 18px; white-space: pre-line;"></p>
+        <div class="actions-bar">
+            <button type="button" class="btn" id="cancelDeleteBtn">取消</button>
+            <button type="button" class="btn btn-danger" id="confirmDeleteBtn">確認</button>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            const modal = document.getElementById('confirmDeleteModal');
+            const titleEl = document.getElementById('confirmDeleteTitle');
+            const bodyEl = document.getElementById('confirmDeleteBody');
+            const cancelBtn = document.getElementById('cancelDeleteBtn');
+            const confirmBtn = document.getElementById('confirmDeleteBtn');
+            const toastEl = document.getElementById('listToast');
+            let pendingName = null;
+
+            document.querySelectorAll('.js-delete-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    pendingName = btn.dataset.name;
+                    const display = btn.dataset.display || pendingName;
+                    const origin = btn.dataset.origin;
+                    if (origin === 'Overridden') {
+                        titleEl.textContent = `還原「${display}」預設？`;
+                        bodyEl.textContent = '移除資料庫覆寫後，將重新採用系統預設定義（appsettings.json／程式碼預設）。\n既有單據與歷史計數保留。';
+                        confirmBtn.textContent = '還原預設';
+                        confirmBtn.className = 'btn btn-primary';
+                    } else {
+                        titleEl.textContent = `刪除「${display}」？`;
+                        bodyEl.textContent = '將從資料庫刪除此發號機定義，後續業務呼叫可能找不到這台發號機。\n既有單據與計數資料會保留（同名同結構重建時將接續原本計數）。';
+                        confirmBtn.textContent = '確認刪除';
+                        confirmBtn.className = 'btn btn-danger';
+                    }
+                    modal.classList.add('open');
+                });
+            });
+
+            cancelBtn.addEventListener('click', () => {
+                modal.classList.remove('open');
+                pendingName = null;
+            });
+
+            confirmBtn.addEventListener('click', async () => {
+                if (!pendingName) return;
+                confirmBtn.disabled = true;
+                try {
+                    const res = await fetch(`/api/dispensers/${encodeURIComponent(pendingName)}`, { method: 'DELETE' });
+                    const data = await res.json();
+                    modal.classList.remove('open');
+                    if (res.ok) {
+                        toastEl.textContent = data.message || '操作已完成。';
+                        toastEl.classList.remove('hidden');
+                        setTimeout(() => window.location.reload(), 650);
+                    } else {
+                        alert(data.message || '操作失敗');
+                    }
+                } finally {
+                    confirmBtn.disabled = false;
+                }
+            });
+        })();
+    </script>
+}

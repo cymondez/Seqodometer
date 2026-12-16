@@ -11,6 +11,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Storage", "Storage", "{1111
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Tests", "Tests", "{11111111-1111-4111-8111-111111111104}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Sample", "Sample", "{11111111-1111-4111-8111-111111111105}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Seqodometer.Abstractions", "src\Seqodometer.Abstractions\Seqodometer.Abstractions.csproj", "{22222222-2222-4222-8222-222222222201}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Seqodometer", "src\Seqodometer\Seqodometer.csproj", "{22222222-2222-4222-8222-222222222202}"
@@ -24,6 +26,8 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Seqodometer.Extensions.DependencyInjection.Tests", "tests\Seqodometer.Extensions.DependencyInjection.Tests\Seqodometer.Extensions.DependencyInjection.Tests.csproj", "{33333333-3333-4333-8333-333333333302}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Seqodometer.EntityFrameworkCore.Tests", "tests\Seqodometer.EntityFrameworkCore.Tests\Seqodometer.EntityFrameworkCore.Tests.csproj", "{33333333-3333-4333-8333-333333333303}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Seqodometer.Sample.Mvc", "sample\Seqodometer.Sample.Mvc\Seqodometer.Sample.Mvc.csproj", "{44444444-4444-4444-8444-444444444401}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -59,6 +63,10 @@ Global
 		{33333333-3333-4333-8333-333333333303}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{33333333-3333-4333-8333-333333333303}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{33333333-3333-4333-8333-333333333303}.Release|Any CPU.Build.0 = Release|Any CPU
+		{44444444-4444-4444-8444-444444444401}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{44444444-4444-4444-8444-444444444401}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{44444444-4444-4444-8444-444444444401}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{44444444-4444-4444-8444-444444444401}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -71,5 +79,6 @@ Global
 		{33333333-3333-4333-8333-333333333301} = {11111111-1111-4111-8111-111111111104}
 		{33333333-3333-4333-8333-333333333302} = {11111111-1111-4111-8111-111111111104}
 		{33333333-3333-4333-8333-333333333303} = {11111111-1111-4111-8111-111111111104}
+		{44444444-4444-4444-8444-444444444401} = {11111111-1111-4111-8111-111111111105}
 	EndGlobalSection
 EndGlobal

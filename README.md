@@ -54,6 +54,16 @@ services.AddSeqodometer(o => o
     .UseInMemoryStores());
 ```
 
+## ASP.NET Core MVC Sample
+
+A full interactive `.NET 10` ASP.NET Core MVC demo (using SQLite + EF Core bridge) is available in [`sample/Seqodometer.Sample.Mvc`](sample/Seqodometer.Sample.Mvc):
+
+```powershell
+dotnet run --project sample/Seqodometer.Sample.Mvc
+```
+
+It demonstrates configuration/database override resolution (`Custom`, `System Default`, `Overridden`), interactive 4-step dispenser configuration, validation with sample previews, structure-hash impact confirmation, transactional work-order issuance, and transaction rollback reclamation.
+
 ## Multi-Instance Atomicity & Compatible Distributed Locks
 
 `Seqodometer` splits issuance into deterministic key synthesis -> linearized `TryNextAsync` -> pure local bijection rendering, and protects non-natively-atomic counter increments and definition writes behind `IDistributedLock`.
