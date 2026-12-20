@@ -2,6 +2,8 @@
 
 High-concurrency, stateless mixed-radix odometer dispenser and sequence code generator for `.NET 10` (`net10.0`), engineered with zero storage, ORM, or DI container lock-in.
 
+> **Note:** **Seqodometer** is the modern `.NET 10` successor and recommended replacement for [`cymondez/SerialNumber`](https://github.com/cymondez/SerialNumber).
+
 ## Packages
 
 | Package | NuGet Dependencies | Purpose |
