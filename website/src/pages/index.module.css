@@ -1,0 +1,299 @@
+.heroHorizon {
+  position: relative;
+  overflow: hidden;
+  padding: 4.5rem 0 3.75rem;
+  background: var(--seq-horizon-bg);
+  border-bottom: 1px solid var(--seq-card-border);
+}
+
+.sunGlow {
+  position: absolute;
+  top: -120px;
+  right: -60px;
+  width: 520px;
+  height: 520px;
+  border-radius: 50%;
+  background: var(--seq-sun-glow);
+  pointer-events: none;
+}
+
+.heroInner {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 2rem;
+  align-items: center;
+}
+
+.heroBadgeRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 1rem;
+}
+
+.heroPill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  background: var(--seq-pill-bg);
+  color: var(--seq-pill-fg);
+  border: 1px solid var(--seq-card-border);
+}
+
+.heroTitle {
+  font-size: clamp(2.3rem, 4vw, 3.4rem);
+  font-weight: 850;
+  letter-spacing: -0.03em;
+  margin-bottom: 0.75rem;
+  line-height: 1.12;
+}
+
+.heroGradientText {
+  background: linear-gradient(90deg, var(--ifm-color-primary) 0%, var(--seq-accent-rose) 60%, var(--seq-accent-gold) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.heroSubtitle {
+  font-size: 1.15rem;
+  line-height: 1.7;
+  color: var(--ifm-font-color-secondary);
+  margin-bottom: 1.75rem;
+  max-width: 60ch;
+}
+
+.heroActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+.btnDawnPrimary {
+  background: var(--ifm-color-primary);
+  color: #ffffff !important;
+  border: none;
+  border-radius: 10px;
+  padding: 0.72rem 1.45rem;
+  font-weight: 700;
+  text-decoration: none !important;
+  box-shadow: 0 6px 18px rgba(207, 86, 52, 0.25);
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.btnDawnPrimary:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.btnHorizonOutline {
+  background: var(--seq-card-bg);
+  color: var(--ifm-font-color-base) !important;
+  border: 1px solid var(--seq-card-border);
+  border-radius: 10px;
+  padding: 0.72rem 1.35rem;
+  font-weight: 600;
+  text-decoration: none !important;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.btnHorizonOutline:hover {
+  border-color: var(--ifm-color-primary);
+  transform: translateY(-1px);
+}
+
+.themeTip {
+  margin-top: 1rem;
+  font-size: 0.85rem;
+  color: var(--ifm-font-color-secondary);
+}
+
+/* Odometer Preview Panel */
+.dialCard {
+  background: var(--seq-dial-bg);
+  border: 1px solid var(--seq-dial-border);
+  border-radius: 18px;
+  padding: 1.25rem 1.35rem;
+  color: #f8eff6;
+  box-shadow: 0 18px 40px rgba(20, 12, 34, 0.28);
+}
+
+.dialHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.82rem;
+  color: #cdb9d4;
+  margin-bottom: 1rem;
+  font-family: var(--ifm-font-family-monospace);
+}
+
+.dialWindow {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  gap: 6px;
+  align-items: center;
+  padding: 0.85rem 0.9rem;
+  overflow-x: auto;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-family: var(--ifm-font-family-monospace);
+}
+
+.dialSegment {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.dialWheel {
+  background: rgba(244, 151, 108, 0.18);
+  border: 1px solid rgba(244, 151, 108, 0.45);
+}
+
+.dialValue {
+  font-size: 1.05rem;
+  font-weight: 800;
+  white-space: nowrap;
+  color: var(--seq-dial-fg);
+}
+
+.dialLabel {
+  font-size: 0.66rem;
+  white-space: nowrap;
+  color: #c8b6d2;
+  margin-top: 2px;
+}
+
+.dialSep {
+  flex: 0 0 auto;
+  font-weight: 700;
+  font-size: 1.1rem;
+  color: var(--seq-dial-sep);
+}
+
+.dialMeta {
+  margin-top: 1rem;
+  display: grid;
+  gap: 6px;
+  font-size: 0.84rem;
+  color: #ded1e6;
+}
+
+.dialMeta code {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffdcb3;
+  border: none;
+}
+
+/* Feature & Package sections */
+.sectionBlock {
+  padding: 3.5rem 0;
+}
+
+.sectionAlt {
+  background: var(--ifm-table-stripe-background);
+  border-top: 1px solid var(--seq-card-border);
+  border-bottom: 1px solid var(--seq-card-border);
+}
+
+.sectionHeading {
+  text-align: center;
+  margin-bottom: 2.2rem;
+}
+
+.sectionHeading h2 {
+  font-size: 1.85rem;
+  font-weight: 800;
+  margin-bottom: 0.45rem;
+}
+
+.sectionHeading p {
+  color: var(--ifm-font-color-secondary);
+  margin: 0;
+}
+
+.grid4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+
+.grid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem;
+}
+
+.featureCard {
+  background: var(--seq-card-bg);
+  border: 1px solid var(--seq-card-border);
+  border-radius: 14px;
+  padding: 1.35rem;
+  box-shadow: var(--seq-card-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.featureTag {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ifm-color-primary);
+}
+
+.featureCard h3 {
+  font-size: 1.08rem;
+  margin: 0;
+}
+
+.featureCard p {
+  font-size: 0.92rem;
+  line-height: 1.6;
+  color: var(--ifm-font-color-secondary);
+  margin: 0;
+}
+
+.pkgLink {
+  margin-top: auto;
+  padding-top: 0.4rem;
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+@media (max-width: 1100px) {
+  .heroInner {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 996px) {
+  .grid4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .grid2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .grid4 {
+    grid-template-columns: 1fr;
+  }
+}

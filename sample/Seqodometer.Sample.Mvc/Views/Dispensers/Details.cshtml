@@ -1,0 +1,136 @@
+@model DispenserDetailsViewModel
+@{
+    var def = Model.Info.Definition;
+    var origin = Model.Info.Origin;
+    ViewData["Title"] = def.DisplayName ?? def.Name;
+    var badgeClass = origin switch
+    {
+        SerialDispenserOrigin.Own => "badge-own",
+        SerialDispenserOrigin.Inherited => "badge-inherited",
+        SerialDispenserOrigin.Overridden => "badge-overridden",
+        _ => "badge-inherited",
+    };
+    var saved = Context.Request.Query["saved"].ToString() == "1";
+}
+
+<div class="breadcrumb">系統管理 / <a asp-action="Index">流水號發號機</a> / 詳細設定</div>
+
+@if (saved)
+{
+    <div class="alert alert-success">
+        已儲存「@(def.DisplayName ?? def.Name)」發號機。正式編號會在儲存業務單據時產生。
+    </div>
+}
+
+<div class="page-header">
+    <h1>@(def.DisplayName ?? def.Name)</h1>
+    <span class="badge @badgeClass">@Model.OriginLabel</span>
+</div>
+
+<div class="card">
+    @if (origin == SerialDispenserOrigin.Inherited)
+    {
+        <div class="alert alert-info">
+            目前使用系統預設定義。按下「建立覆寫」後，將複製目前生效設定進行調整並儲存至資料庫覆寫預設規則。
+        </div>
+    }
+
+    <table class="table">
+        <thead>
+            <tr>
+                <th style="width: 220px;">設定項目</th>
+                <th>目前生效內容</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><strong>識別碼</strong></td>
+                <td class="mono">@def.Name</td>
+            </tr>
+            <tr>
+                <td><strong>顯示名稱</strong></td>
+                <td>@(def.DisplayName ?? "（未設定，顯示識別碼）")</td>
+            </tr>
+            <tr>
+                <td><strong>格式順序</strong></td>
+                <td>@Model.FormatSummary</td>
+            </tr>
+            <tr>
+                <td><strong>重編期間</strong></td>
+                <td>@Model.PeriodLabel</td>
+            </tr>
+            <tr>
+                <td><strong>分開計數欄位</strong></td>
+                <td>@Model.SplitKeyLabel</td>
+            </tr>
+            <tr>
+                <td><strong>計數起始值</strong></td>
+                <td class="mono">@(string.IsNullOrWhiteSpace(def.Start) ? "起始第 1 號（未指定）" : def.Start)</td>
+            </tr>
+            <tr>
+                <td><strong>單期理論容量</strong></td>
+                <td>@Model.CapacityDisplay</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <div class="alert alert-info" style="margin-top: 16px;">
+        詳細頁不顯示即時「下一號」，也不提供重置計數、停用或發號歷程等功能，以確保單調遞增語意與安全性。
+    </div>
+
+    <div class="actions-bar">
+        <a class="btn" asp-action="Index">返回清單</a>
+        <div style="display: flex; gap: 10px;">
+            @if (origin == SerialDispenserOrigin.Inherited)
+            {
+                <a class="btn btn-primary" asp-action="Override" asp-route-name="@def.Name">建立覆寫</a>
+            }
+            else if (origin == SerialDispenserOrigin.Own)
+            {
+                <a class="btn btn-primary" asp-action="Edit" asp-route-name="@def.Name">編輯設定</a>
+                <button type="button" class="btn btn-danger" id="detailDeleteBtn">刪除</button>
+            }
+            else
+            {
+                <a class="btn btn-primary" asp-action="Edit" asp-route-name="@def.Name">編輯設定</a>
+                <button type="button" class="btn" id="detailDeleteBtn">還原預設</button>
+            }
+        </div>
+    </div>
+</div>
+
+@if (origin != SerialDispenserOrigin.Inherited)
+{
+    <div id="detailModal" class="modal-backdrop" role="dialog" aria-modal="true">
+        <div class="modal">
+            <h3>@(origin == SerialDispenserOrigin.Overridden ? $"還原「{def.DisplayName ?? def.Name}」預設？" : $"刪除「{def.DisplayName ?? def.Name}」？")</h3>
+            <p style="color: #334e68; margin-bottom: 18px;">
+                @(origin == SerialDispenserOrigin.Overridden
+                    ? "移除資料庫覆寫後，將重新使用系統預設定義，既有單據與計數保留。"
+                    : "刪除後後續業務呼叫將找不到此發號機，但既有單據與計數資料保留。")
+            </p>
+            <div class="actions-bar">
+                <button type="button" class="btn" id="detailCancelBtn">取消</button>
+                <button type="button" class="btn @(origin == SerialDispenserOrigin.Overridden ? "btn-primary" : "btn-danger")" id="detailConfirmBtn">
+                    @(origin == SerialDispenserOrigin.Overridden ? "還原預設" : "確認刪除")
+                </button>
+            </div>
+        </div>
+    </div>
+
+    @section Scripts {
+        <script>
+            (function () {
+                const modal = document.getElementById('detailModal');
+                document.getElementById('detailDeleteBtn').addEventListener('click', () => modal.classList.add('open'));
+                document.getElementById('detailCancelBtn').addEventListener('click', () => modal.classList.remove('open'));
+                document.getElementById('detailConfirmBtn').addEventListener('click', async () => {
+                    const res = await fetch('/api/dispensers/' + encodeURIComponent('@def.Name'), { method: 'DELETE' });
+                    if (res.ok) {
+                        window.location.href = '/Dispensers';
+                    }
+                });
+            })();
+        </script>
+    }
+}

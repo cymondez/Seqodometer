@@ -1,0 +1,127 @@
+name: Documentation website
+
+on:
+  push:
+    branches: [main, develop, 'candidate/**']
+  pull_request:
+    branches: [main, develop]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  static-docs:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+          cache-dependency-path: website/pnpm-lock.yaml
+
+      - name: Install website dependencies
+        run: pnpm --dir website install --frozen-lockfile
+
+      - name: Typecheck website
+        run: pnpm --dir website typecheck
+
+      - name: Verify GitHub Pages subpath build and llms outputs
+        env:
+          DOCS_URL: https://cymondez.github.io
+          DOCS_BASE_URL: /Seqodometer/
+        run: |
+          pnpm --dir website build
+          test -f website/build/llms.txt
+          test -f website/build/llms-full.txt
+          grep -q "/Seqodometer/llms/" website/build/llms.txt
+          COUNT="$(find website/build/llms -name '*.md' | wc -l | tr -d ' ')"
+          echo "Generated llms markdown count: ${COUNT}"
+          test "${COUNT}" -eq 14
+          ! grep -Eq '</?Tab(s|Item)\b' website/build/llms-full.txt
+          ! grep -Eq '^import .+ @theme/' website/build/llms-full.txt
+
+      - name: Verify root-path build
+        env:
+          DOCS_URL: https://cymondez.github.io
+          DOCS_BASE_URL: /
+        run: pnpm --dir website build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seqodometer-docs-static
+          path: website/build/
+          if-no-files-found: error
+
+  build-pages:
+    needs: [static-docs]
+    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify deployment commit is on main
+        run: |
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          git merge-base --is-ancestor HEAD origin/main || {
+            echo "GitHub Pages deployment requires the commit to be on main." >&2
+            exit 1
+          }
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+          cache-dependency-path: website/pnpm-lock.yaml
+
+      - id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Build Docusaurus for GitHub Pages
+        env:
+          PAGES_ORIGIN: ${{ steps.pages.outputs.origin }}
+          PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+        run: |
+          pnpm --dir website install --frozen-lockfile
+          BASE_URL="${PAGES_BASE_PATH%/}/"
+          DOCS_URL="${PAGES_ORIGIN:-https://cymondez.github.io}" \
+          DOCS_BASE_URL="${BASE_URL}" \
+          pnpm --dir website build
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: website/build
+
+  deploy-pages:
+    needs: [build-pages]
+    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

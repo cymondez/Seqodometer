@@ -1,0 +1,22 @@
+{
+  "dispenser.name.required": "Dispenser name is required.",
+  "dispenser.name.too_long": "Dispenser name length ({0}) exceeds the maximum allowed length ({1}).",
+  "dispenser.name.invalid_chars": "Dispenser name '{0}' may only contain ASCII letters, digits, '.', '_', or '-'.",
+  "dispenser.display_name.too_long": "Display name length ({0}) exceeds the maximum allowed length ({1}).",
+  "dispenser.segments.empty": "Dispenser must contain at least one segment.",
+  "dispenser.disks.missing": "Dispenser must contain at least one disk segment.",
+  "dispenser.disks.ambiguous": "Custom disk symbol tables are ambiguous and can render identical serial numbers for different sequence positions.",
+  "dispenser.capacity.overflow": "Total mixed-radix capacity exceeds 64-bit signed integer limits.",
+  "dispenser.start.invalid": "Starting sequence value '{0}' cannot be matched against the configured disks or exceeds capacity.",
+  "segment.literal.empty": "Literal segment text cannot be empty.",
+  "segment.date.format_invalid": "Date segment format '{0}' is invalid.",
+  "segment.date.hierarchy_incomplete": "Date segments must include all coarser calendar units when resetting by period '{0}'.",
+  "segment.period.finer_than_date": "Explicit period '{0}' cannot be finer than the calendar units displayed in date segments.",
+  "segment.field.source_required": "Field segment source name is required.",
+  "segment.field.source_unknown": "Field segment references unregistered value source '{0}'.",
+  "segment.disk.symbols_required": "Custom disk segment requires at least two symbols.",
+  "segment.disk.symbol_empty": "Custom disk symbols cannot be null or empty.",
+  "segment.disk.symbols_duplicate": "Custom disk contains duplicate symbol '{0}'.",
+  "segment.disk.kind_invalid": "Unsupported disk kind '{0}'.",
+  "segment.unknown": "Unsupported segment type '{0}'."
+}

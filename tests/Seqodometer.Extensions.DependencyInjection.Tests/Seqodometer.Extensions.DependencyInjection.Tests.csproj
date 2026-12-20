@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Seqodometer.Extensions.DependencyInjection.Tests</RootNamespace>
+    <AssemblyName>Seqodometer.Extensions.DependencyInjection.Tests</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Seqodometer.Abstractions\Seqodometer.Abstractions.csproj" />
+    <ProjectReference Include="..\..\src\Seqodometer\Seqodometer.csproj" />
+    <ProjectReference Include="..\..\src\Seqodometer.Extensions.DependencyInjection\Seqodometer.Extensions.DependencyInjection.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Microsoft.Extensions.Configuration" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

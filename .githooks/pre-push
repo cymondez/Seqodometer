@@ -1,0 +1,21 @@
+#!/bin/sh
+# Fast pre-push release-safety guard for Seqodometer:
+#   - Protects immutable NuGet release tags (never delete/overwrite remote v*.*.*).
+#   - Enforces strict two-stage release (never mix main + tags; tags must exist on origin/main; <=3 tags per push).
+#   - Verifies annotated tags and VERSION consistency.
+# Enable once per clone with: git config core.hooksPath .githooks
+set -eu
+
+PY=""
+for candidate in python3 python py; do
+  if command -v "$candidate" >/dev/null 2>&1 && "$candidate" --version >/dev/null 2>&1; then
+    PY="$candidate"
+    break
+  fi
+done
+if [ -z "$PY" ]; then
+  echo "[BLOCKED] Neither python3, python, nor py is available to run the pre-push release-safety guard." >&2
+  exit 1
+fi
+
+exec "$PY" scripts/check_release_versions.py --check-prepush --remote "${1:-origin}"

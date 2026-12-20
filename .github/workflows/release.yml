@@ -1,0 +1,149 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing annotated SemVer tag on main to release (e.g. v1.0.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+    env:
+      TAG_NAME: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Verify tag is on main, annotated, and matches VERSION
+        run: |
+          python scripts/check_release_versions.py
+          python scripts/check_release_versions.py --verify-tags "${TAG_NAME}" --remote origin
+
+      - name: Restore, build, test, and pack NuGet packages
+        run: |
+          VERSION="${TAG_NAME#v}"
+          dotnet restore Seqodometer.sln
+          dotnet build Seqodometer.sln -c Release --no-restore -p:Version="${VERSION}"
+          dotnet test Seqodometer.sln -c Release --no-build --logger "console;verbosity=normal"
+          dotnet pack Seqodometer.sln -c Release --no-build -p:Version="${VERSION}" -o ./artifacts
+          NUPKG_COUNT="$(find ./artifacts -maxdepth 1 -name '*.nupkg' | wc -l | tr -d ' ')"
+          SNUPKG_COUNT="$(find ./artifacts -maxdepth 1 -name '*.snupkg' | wc -l | tr -d ' ')"
+          echo "Packed ${NUPKG_COUNT} .nupkg and ${SNUPKG_COUNT} .snupkg files."
+          test "${NUPKG_COUNT}" -eq 4
+          test "${SNUPKG_COUNT}" -eq 4
+          (cd artifacts && sha256sum *.nupkg *.snupkg > SHA256SUMS.txt)
+          cat artifacts/SHA256SUMS.txt
+
+      - name: NuGet Login (OIDC Trusted Publishing)
+        id: nuget_login
+        uses: NuGet/login@v1
+        with:
+          user: cymondez19870222
+
+      - name: Push packages to NuGet.org
+        run: |
+          dotnet nuget push ./artifacts/*.nupkg \
+            --api-key "${{ steps.nuget_login.outputs.NUGET_API_KEY }}" \
+            --source https://api.nuget.org/v3/index.json \
+            --skip-duplicate
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${TAG_NAME#v}"
+          BASE_VERSION="${VERSION%%-*}"
+          NOTES_FILE="docs/release-notes/${VERSION}.md"
+          if [ ! -f "${NOTES_FILE}" ]; then
+            NOTES_FILE="docs/release-notes/${BASE_VERSION}.md"
+          fi
+          ARGS=("${TAG_NAME}" artifacts/* --title "Seqodometer ${TAG_NAME}" --verify-tag)
+          if [ "${TAG_NAME}" != "${TAG_NAME%%-*}" ]; then
+            ARGS+=(--prerelease)
+          fi
+          if [ -f "${NOTES_FILE}" ]; then
+            ARGS+=(--notes-file "${NOTES_FILE}")
+          else
+            ARGS+=(--generate-notes)
+          fi
+          if gh release view "${TAG_NAME}" >/dev/null 2>&1; then
+            gh release delete "${TAG_NAME}" --yes
+          fi
+          gh release create "${ARGS[@]}"
+
+  build-pages:
+    needs: [release]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+          cache-dependency-path: website/pnpm-lock.yaml
+
+      - id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Build Docusaurus for GitHub Pages
+        env:
+          PAGES_ORIGIN: ${{ steps.pages.outputs.origin }}
+          PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+        run: |
+          pnpm --dir website install --frozen-lockfile
+          BASE_URL="${PAGES_BASE_PATH%/}/"
+          DOCS_URL="${PAGES_ORIGIN:-https://cymondez.github.io}" \
+          DOCS_BASE_URL="${BASE_URL}" \
+          pnpm --dir website build
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: website/build
+
+  deploy-pages:
+    needs: [build-pages]
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
