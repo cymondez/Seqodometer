@@ -111,7 +111,16 @@ function parseFrontmatter(raw: string): {title?: string; slug?: string; body: st
   return {title, slug, body};
 }
 
-function normalizeProseSegment(segment: string, docId: string): string {
+function normalizeBaseUrl(baseUrl: string): string {
+  const trimmed = baseUrl.trim();
+  if (!trimmed || trimmed === '/') {
+    return '/';
+  }
+  const withLeading = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  return withLeading.endsWith('/') ? withLeading : `${withLeading}/`;
+}
+
+function normalizeProseSegment(segment: string, docId: string, baseUrl: string): string {
   const docDir = path.posix.dirname(docId);
   const lines = segment.split('\n');
   const out: string[] = [];
@@ -163,7 +172,7 @@ function normalizeProseSegment(segment: string, docId: string): string {
       }
       const resolved = path.posix.normalize(docDir === '.' ? relPart : path.posix.join(docDir, relPart));
       const cleanId = resolved.replace(/\.md$/, '').replace(/^\.\//, '');
-      return `[${text}](/llms/${cleanId}.md${hashPart})`;
+      return `[${text}](${baseUrl}llms/${cleanId}.md${hashPart})`;
     });
 
     out.push(rewritten);
@@ -172,7 +181,7 @@ function normalizeProseSegment(segment: string, docId: string): string {
   return out.join('\n');
 }
 
-function normalizeMarkdownBody(body: string, docId: string): string {
+function normalizeMarkdownBody(body: string, docId: string, baseUrl: string): string {
   // Split around fenced code blocks so code examples remain byte-for-byte untouched
   const lines = body.split('\n');
   const chunks: Array<{isCode: boolean; content: string[]}> = [];
@@ -204,7 +213,7 @@ function normalizeMarkdownBody(body: string, docId: string): string {
   }
 
   const normalized = chunks
-    .map(c => (c.isCode ? c.content.join('\n') : normalizeProseSegment(c.content.join('\n'), docId)))
+    .map(c => (c.isCode ? c.content.join('\n') : normalizeProseSegment(c.content.join('\n'), docId, baseUrl)))
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
@@ -236,7 +245,9 @@ function extractSummary(markdown: string, fallbackTitle: string): string {
   return fallbackTitle;
 }
 
-async function generateArtifacts(siteDir: string): Promise<GeneratedArtifacts> {
+async function generateArtifacts(siteDir: string, rawBaseUrl: string): Promise<GeneratedArtifacts> {
+  const baseUrl = normalizeBaseUrl(rawBaseUrl);
+  const version = (await fs.readFile(path.resolve(siteDir, '../VERSION'), 'utf8')).trim();
   const docsDir = path.join(siteDir, 'docs');
   const sections = collectSidebarSections((sidebars as {docsSidebar: unknown}).docsSidebar);
   const processedMap = new Map<string, ProcessedDoc>();
@@ -247,10 +258,10 @@ async function generateArtifacts(siteDir: string): Promise<GeneratedArtifacts> {
       const raw = await fs.readFile(filePath, 'utf8');
       const {title, slug, body} = parseFrontmatter(raw);
       const resolvedTitle = title ?? docId;
-      const normalizedBody = normalizeMarkdownBody(body, docId);
+      const normalizedBody = normalizeMarkdownBody(body, docId, baseUrl);
       const fullMarkdown = `# ${resolvedTitle}\n\n${normalizedBody}\n`;
-      const htmlPath = slug === '/' ? '/docs/' : `/docs/${docId}`;
-      const llmsPath = `/llms/${docId}.md`;
+      const htmlPath = slug === '/' ? `${baseUrl}docs/` : `${baseUrl}docs/${docId}`;
+      const llmsPath = `${baseUrl}llms/${docId}.md`;
 
       processedMap.set(docId, {
         id: docId,
@@ -266,7 +277,7 @@ async function generateArtifacts(siteDir: string): Promise<GeneratedArtifacts> {
   const llmsLines: string[] = [
     '# Seqodometer',
     '',
-    '> High-concurrency, stateless mixed-radix odometer dispenser and sequence code generator for `.NET 10` (`net10.0`), engineered with zero storage, ORM, or DI container lock-in.',
+    `> High-concurrency, stateless mixed-radix odometer dispenser and sequence code generator for \`.NET 10\` (\`net10.0\`), engineered with zero storage, ORM, or DI container lock-in. Version: \`v${version}\`.`,
     '',
     '## Key Architectural Invariants for AI Agents',
     '',
@@ -282,14 +293,14 @@ async function generateArtifacts(siteDir: string): Promise<GeneratedArtifacts> {
     '',
     '## Full Single-File Reference',
     '',
-    '- [llms-full.txt](/llms-full.txt): Complete concatenated Markdown handbook covering installation, architecture, EF Core integration, DI, distributed locks, error codes, and the ASP.NET Core MVC sample.',
+    `- [llms-full.txt](${baseUrl}llms-full.txt): Complete concatenated Markdown handbook covering installation, architecture, EF Core integration, DI, distributed locks, error codes, and the ASP.NET Core MVC sample.`,
     '',
   ];
 
   const fullParts: string[] = [
-    '# Seqodometer Complete Documentation (llms-full.txt)',
+    `# Seqodometer Complete Documentation v${version} (llms-full.txt)`,
     '',
-    '> Auto-generated from Seqodometer documentation for AI coding agents and LLMs. Target framework: `.NET 10`.',
+    `> Auto-generated from Seqodometer v${version} documentation for AI coding agents and LLMs. Target framework: \`.NET 10\`.`,
     '',
   ];
 
@@ -335,14 +346,14 @@ export default function llmsTxtPlugin(context: LoadContext): Plugin<GeneratedArt
     name: 'seqodometer-llms-txt',
 
     async loadContent() {
-      const artifacts = await generateArtifacts(context.siteDir);
+      const artifacts = await generateArtifacts(context.siteDir, context.siteConfig.baseUrl);
       const devStaticDir = path.join(context.siteDir, '.docusaurus', 'llms');
       await writeArtifacts(devStaticDir, artifacts);
       return artifacts;
     },
 
     async postBuild({outDir, content}) {
-      const artifacts = content ?? (await generateArtifacts(context.siteDir));
+      const artifacts = content ?? (await generateArtifacts(context.siteDir, context.siteConfig.baseUrl));
       await writeArtifacts(outDir, artifacts);
     },
   };

@@ -1,17 +1,23 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import {themes as prismThemes} from 'prism-react-renderer';
 import type {Config} from '@docusaurus/types';
 import type * as Preset from '@docusaurus/preset-classic';
 import llmsTxtPlugin from './plugins/llms-txt';
+
+const repoVersion = fs.readFileSync(path.resolve(__dirname, '../VERSION'), 'utf8').trim();
+const siteUrl = process.env.DOCS_URL || 'https://cymondez.github.io';
+const siteBaseUrl = process.env.DOCS_BASE_URL || '/';
 
 const config: Config = {
   title: 'Seqodometer',
   tagline: '高併發、無狀態混合基數里程表發號機與流水號引擎（.NET 10）',
   favicon: 'img/favicon.svg',
 
-  url: 'https://seqodometer.dev',
-  baseUrl: '/',
+  url: siteUrl,
+  baseUrl: siteBaseUrl,
 
-  organizationName: 'seqodometer',
+  organizationName: 'cymondez',
   projectName: 'Seqodometer',
 
   onBrokenLinks: 'throw',
@@ -83,9 +89,14 @@ const config: Config = {
           position: 'left',
         },
         {
+          href: 'https://github.com/cymondez/Seqodometer',
+          label: 'GitHub',
+          position: 'right',
+        },
+        {
           type: 'html',
           position: 'right',
-          value: '<span class="seq-nav-version">.NET 10 · v0.1.0</span>',
+          value: `<span class="seq-nav-version">.NET 10 · v${repoVersion}</span>`,
         },
       ],
     },

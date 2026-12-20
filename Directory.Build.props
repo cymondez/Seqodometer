@@ -18,14 +18,18 @@
   <PropertyGroup Condition="'$(MSBuildProjectName.EndsWith(`.Tests`))' != 'true'">
     <IsPackable>true</IsPackable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <Version>0.1.0</Version>
+    <Version Condition="'$(Version)' == ''">$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)VERSION').Trim())</Version>
     <Authors>Seqodometer Contributors</Authors>
     <Description>High-concurrency, stateless mixed-radix odometer dispenser and sequence code generator for .NET 10 with zero ORM or container lock-in.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageProjectUrl>https://cymondez.github.io/Seqodometer/</PackageProjectUrl>
     <PackageTags>sequence;odometer;serial;number-generator;distributed-lock;dotnet</PackageTags>
     <RepositoryType>git</RepositoryType>
-    <PublishRepositoryUrl>false</PublishRepositoryUrl>
+    <RepositoryUrl>https://github.com/cymondez/Seqodometer</RepositoryUrl>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(MSBuildProjectName.EndsWith(`.Tests`))' != 'true'">

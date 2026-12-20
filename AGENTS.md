@@ -12,6 +12,10 @@ Instructions for AI coding agents consuming or maintaining the `Seqodometer` rep
 - `tests/` — Three xUnit test suites (`Seqodometer.Tests`, `Seqodometer.Extensions.DependencyInjection.Tests`, `Seqodometer.EntityFrameworkCore.Tests`).
 - `sample/Seqodometer.Sample.Mvc/` — Single-application ASP.NET Core MVC demo (`IsPackable = false`).
 - `website/` — Docusaurus v3 documentation site (Dawn / Dusk themes) with auto-generated `/llms.txt`, `/llms-full.txt`, and `/llms/*.md` via `website/plugins/llms-txt/index.ts`.
+- `VERSION` / `CHANGELOG.md` / `LICENSE` — Single SemVer source of truth (`VERSION`), Keep a Changelog history, and MIT license.
+- `scripts/check_release_versions.py` & `.githooks/pre-push` — Release version audit and two-stage immutable-tag pre-push safety guard.
+- `.github/workflows/` — `ci.yml` (Ubuntu + Windows `.NET 10`), `docs.yml` (subpath/root build + `llms.txt` validation + GitHub Pages), and `release.yml` (NuGet OIDC Trusted Publishing + GitHub Release + Pages).
+- `.agents/skills/release-workflow/SKILL.md` — Two-stage release runbook and post-release version progression skill.
 
 ## 2. Hard Invariants (Do Not Break)
 
@@ -22,6 +26,7 @@ Instructions for AI coding agents consuming or maintaining the `Seqodometer` rep
 5. **Definition Validation**: `SerialDefinition.Name` permits only ASCII `[A-Za-z0-9._-]+` (<= 64 chars); `SerialTemplate.HasAmbiguousDiskEncoding` rejects multi-char custom disk sets with ambiguous concatenations (`dispenser.disks.ambiguous`).
 6. **Composable DI & Safe Config**: Repeated `AddSeqodometer(...)` calls must compose sequences, value sources, and code defaults without resetting `ConfigurationSectionPath`; `ConfigurationSerialDefinitionSource` parses `"true"`/`"false"` as booleans only for `inKey` and rejects gapped numeric array indices.
 7. **Analyzers**: `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>` and XML documentation `<GenerateDocumentationFile>true</GenerateDocumentationFile>` apply to all `src/` projects.
+8. **Two-Stage Release & Immutable NuGet Tags**: Follow `.agents/skills/release-workflow/SKILL.md`. Never bypass `.githooks/pre-push` (`--no-verify`), never push `main` and a `v*` tag together, never delete or move a pushed release tag, and keep `VERSION` as the single version source verified by `python scripts/check_release_versions.py --audit`.
 
 ## 3. Common Commands
 
